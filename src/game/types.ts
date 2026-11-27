@@ -1,0 +1,215 @@
+export const BASE_HEIGHT = 480;
+export const TILE = 32;
+export const LEVEL_COLS = 162;
+export const LEVEL_ROWS = 15;
+export const LEVEL_WIDTH = LEVEL_COLS * TILE;
+export const SLIME_BOOST_MAX = 480;
+export const BUTTON_3D_COL = 80;
+export const BUTTON_3D_ROW = 12;
+export const PORTAL_2D_COL = 104;
+
+export enum GAME_STATE {
+  START = 'START',
+  PLAYING = 'PLAYING',
+  VICTORY_SLIDE = 'VICTORY_SLIDE',
+  ENTER_DOOR = 'ENTER_DOOR',
+  VICTORY = 'VICTORY',
+  GAMEOVER = 'GAMEOVER',
+}
+
+export type LetterKey = 'B' | 'E' | 'J' | 'O';
+
+export interface DiamondItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  collected: boolean;
+  bobOffset: number;
+}
+
+export interface SlimeballItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  collected: boolean;
+  bobOffset: number;
+}
+
+export interface PickaxeItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  uses: number;
+  collected: boolean;
+  bobOffset: number;
+}
+
+export interface LetterItem {
+  letter: LetterKey;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vy: number;
+  collected: boolean;
+  bobOffset: number;
+}
+
+export interface PowerupItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  collected: boolean;
+}
+
+export interface EnemyEntity {
+  id: number;
+  type: 'creeper' | 'slime';
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  alive: boolean;
+  squishedTimer: number;
+  animTimer: number;
+  hopTimer: number;
+}
+
+export interface FireballEntity {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  r: number;
+  life: number;
+}
+
+export interface ParticleEntity {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  size: number;
+  color: string;
+  life: number;
+}
+
+export interface FloatingTextEntity {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+}
+
+export interface BlockBounce {
+  col: number;
+  row: number;
+  offsetY: number;
+}
+
+export interface RedstoneSystem {
+  leverCol: number;
+  leverRow: number;
+  activated: boolean;
+  wireCols: number[];
+  bridgeCols: number[];
+  bridgeRow: number;
+  doorCol: number;
+  doorTopRow: number;
+  doorBottomRow: number;
+}
+
+export interface SecretPipeSystem {
+  entryCol: number;
+  entryTopRow: number;
+  exitCol: number;
+  exitTopRow: number;
+  chamberX: number;
+  chamberY: number;
+  inSecretRoom: boolean;
+  used: boolean;
+}
+
+export interface GhastBoss {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  baseY: number;
+  shootTimer: number;
+  alive: boolean;
+  hp: number;
+}
+
+export interface ThreeDButton {
+  col: number;
+  row: number;
+  active: boolean;
+  pressed: boolean;
+  pressAnim: number;
+}
+
+export interface Return2DPortal {
+  col: number;
+  row: number;
+}
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  poweredUp: boolean;
+  pickaxeUses: number;
+  swingTimer: number;
+  slimeBoostTimer: number;
+  invulnTimer: number;
+  walkFrame: number;
+  coyoteTimer: number;
+  jumpBuffer: number;
+}
+
+export interface HudSnapshot {
+  state: GAME_STATE;
+  level: number;
+  score: number;
+  diamonds: number;
+  slimeballs: number;
+  lives: number;
+  poweredUp: boolean;
+  pickaxeUses: number;
+  slimeBoostTimer: number;
+  collectedLetters: Record<LetterKey, boolean>;
+  is3DMode: boolean;
+  viewMode3D: 'first-person' | 'third-person';
+  is3DUnlocked: boolean;
+  is3DButtonNearby: boolean;
+  pointerLocked: boolean;
+  missingLettersWarning: LetterKey[];
+  gameoverReason: string;
+}
