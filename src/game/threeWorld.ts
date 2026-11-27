@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getPixelTextures } from './textures';
 import {
   BlockBounce,
+  CASTLE_DOOR_COL,
   DiamondItem,
   EnemyEntity,
   FireballEntity,
@@ -11,9 +12,11 @@ import {
   LEVEL_ROWS,
   LetterItem,
   LetterKey,
+  PORTAL_2D_COL,
   ParticleEntity,
   PickaxeItem,
   PlayerState,
+  PoisonMushroom,
   PowerupItem,
   RedstoneSystem,
   Return2DPortal,
@@ -36,6 +39,7 @@ export interface ThreeWorldSyncState {
   letterItems: LetterItem[];
   powerups: PowerupItem[];
   enemies: EnemyEntity[];
+  poisonMushrooms: PoisonMushroom[];
   fireballs: FireballEntity[];
   ghastBoss: GhastBoss | null;
   redstoneSystem: RedstoneSystem | null;
@@ -116,6 +120,7 @@ export class ThreeWorldRenderer {
   private portalPlaneMesh: THREE.Mesh | null = null;
   private redstoneLeverArm: THREE.Mesh | null = null;
   private redstoneWireMeshes: THREE.Mesh[] = [];
+  private poisonMushroomCaps: THREE.Mesh[] = [];
 
   private particleInstanced: THREE.InstancedMesh;
   private ambientInstanced: THREE.InstancedMesh;
@@ -565,6 +570,7 @@ export class ThreeWorldRenderer {
     this.portalPlaneMesh = null;
     this.redstoneLeverArm = null;
     this.redstoneWireMeshes = [];
+    this.poisonMushroomCaps = [];
 
     if (sync.level === 1) {
       this.scene.background = new THREE.Color(0x60a5fa);
@@ -634,8 +640,8 @@ export class ThreeWorldRenderer {
     const groundMatKey = sync.level === 1 ? 'grass' : 'netherrack';
     const subMatKey = sync.level === 1 ? 'dirt' : 'netherBrick';
     for (let c = -8; c < LEVEL_COLS + 12; c += 1) {
-      // Leave dramatic open canyon under the Level 2 Nether bridge (cols 80..104)
-      if (sync.level === 2 && c >= 80 && c <= 104) continue;
+      // Leave dramatic open canyon under the Level 2 Nether bridge (cols 80..PORTAL_2D_COL)
+      if (sync.level === 2 && c >= 80 && c <= PORTAL_2D_COL) continue;
       const inBoundsCol = Math.max(0, Math.min(LEVEL_COLS - 1, c));
       const isPitCol =
         sync.grid[13][inBoundsCol] === 0 && sync.grid[14][inBoundsCol] === 0;
@@ -666,6 +672,7 @@ export class ThreeWorldRenderer {
 
     this.buildOutdoorScenery(sync);
     this.buildShowcaseArches(sync);
+    this.buildPoisonMushrooms(sync.poisonMushrooms);
 
     if (sync.level === 2) {
       const lavaMat = new THREE.MeshStandardMaterial({
@@ -699,7 +706,7 @@ export class ThreeWorldRenderer {
   }
 
   private buildShowcaseArches(sync: ThreeWorldSyncState) {
-    // Spectacular Triumphal Arches, Glowing Lanterns & Giant Sinterklaas Gift Boxes along cols 82..103!
+    // Spectacular Triumphal Arches, Glowing Lanterns & Giant Sinterklaas Gift Boxes along cols 82..125!
     const pillarMat = this.materialCache.get(sync.level === 1 ? 'obsidian' : 'netherBrick')!;
     const trimMat = this.materialCache.get('goldBrick')!;
     const lanternMat = new THREE.MeshStandardMaterial({
@@ -710,7 +717,7 @@ export class ThreeWorldRenderer {
     });
     const giftMat = this.materialCache.get('letterChest')!;
 
-    for (const c of [83, 88, 93, 98, 102]) {
+    for (const c of [84, 90, 96, 102, 108, 114, 120, 124]) {
       const arch = new THREE.Group();
       const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5, 0.9), pillarMat);
       leftPillar.position.set(0, 4.5, -2.0);
@@ -737,6 +744,76 @@ export class ThreeWorldRenderer {
     }
   }
 
+  private buildPoisonMushrooms(mushrooms: PoisonMushroom[]) {
+    if (mushrooms.length === 0) return;
+
+    const stalkMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.75,
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0x4c1d95,
+      roughness: 0.65,
+    });
+    const spotMat = new THREE.MeshStandardMaterial({
+      color: 0xa3e635,
+      emissive: 0x84cc16,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+
+    const capMat = new THREE.MeshStandardMaterial({
+      color: 0xa855f7,
+      emissive: 0x7e22ce,
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+    });
+
+    mushrooms.forEach((m) => {
+      const grp = new THREE.Group();
+      const groundY = LEVEL_ROWS - 1 - m.row; // 2.0 on row 13 bridge
+
+      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.36), stalkMat);
+      stalk.position.set(0, 0.24, 0);
+
+      const underCap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, 0.72), rimMat);
+      underCap.position.set(0, 0.48, 0);
+
+      const capMain = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.32, 0.84), capMat);
+      capMain.position.set(0, 0.68, 0);
+      if (this.poisonMushroomCaps.length === 0) {
+        this.poisonMushroomCaps.push(capMain);
+      }
+
+      const capTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.62), capMat);
+      capTop.position.set(0, 0.9, 0);
+
+      // Toxic neon-lime spots around the mushroom cap
+      const spotPositions: Array<[number, number, number]> = [
+        [-0.24, 0.92, -0.18],
+        [0.2, 0.92, 0.2],
+        [-0.43, 0.68, 0.15],
+        [0.43, 0.7, -0.16],
+        [0.16, 0.7, 0.43],
+        [-0.18, 0.68, -0.43],
+      ];
+      spotPositions.forEach(([sx, sy, sz]) => {
+        const spot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.14), spotMat);
+        spot.position.set(sx, sy, sz);
+        grp.add(spot);
+      });
+
+      grp.add(stalk, underCap, capMain, capTop);
+      grp.position.set(m.col + 0.5, groundY, m.lane);
+      grp.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          o.castShadow = !this.isSoftwareGl;
+        }
+      });
+      this.decorGroup.add(grp);
+    });
+  }
+
   private buildOutdoorScenery(sync: ThreeWorldSyncState) {
     const trunkMat = new THREE.MeshStandardMaterial({
       color: sync.level === 1 ? 0x6b4423 : 0x3b0764,
@@ -749,7 +826,7 @@ export class ThreeWorldRenderer {
 
     const treeCols: Array<{ x: number; z: number; scale: number }> = [];
     for (let c = 2; c < LEVEL_COLS - 4; c += 9) {
-      if (sync.level === 2 && c >= 78 && c <= 106) continue;
+      if (sync.level === 2 && c >= 78 && c <= PORTAL_2D_COL + 2) continue;
       const isPitCol = sync.grid[13][c] === 0;
       if (isPitCol) continue;
       treeCols.push({ x: c + 0.5, z: -4.6 - (c % 3) * 1.4, scale: 0.88 + (c % 5) * 0.06 });
@@ -936,10 +1013,10 @@ export class ThreeWorldRenderer {
       side: THREE.DoubleSide,
     });
     this.portalPlaneMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), portalMat);
-    this.portalPlaneMesh.position.set(157.5, 3.5, 1.55);
+    this.portalPlaneMesh.position.set(CASTLE_DOOR_COL + 1.0, 3.5, 1.55);
     const portalSideMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.0), portalMat);
     portalSideMesh.rotation.y = Math.PI / 2;
-    portalSideMesh.position.set(156.45, 3.5, 0);
+    portalSideMesh.position.set(CASTLE_DOOR_COL - 0.05, 3.5, 0);
     this.decorGroup.add(this.portalPlaneMesh, portalSideMesh);
 
     const bGroup = new THREE.Group();
@@ -1361,10 +1438,18 @@ export class ThreeWorldRenderer {
       mat.emissiveIntensity = 1.0 + Math.sin(sync.worldTime * 0.1) * 0.35;
     }
 
-    // Update ambient floating showcase particles (starlight / lava embers)
+    // Pulse toxic glow on poisonous mushrooms
+    if (this.poisonMushroomCaps.length > 0) {
+      const pulse = 0.45 + Math.sin(sync.worldTime * 0.12) * 0.25;
+      this.poisonMushroomCaps.forEach((cap) => {
+        (cap.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
+      });
+    }
+
+    // Update ambient floating showcase particles (starlight / lava embers across cols 80..128)
     const isLevel2 = sync.level === 2;
     for (let i = 0; i < 140; i++) {
-      const baseCol = 80 + (i % 26);
+      const baseCol = 80 + (i % 48);
       const drift = (sync.worldTime * 0.025 + i * 0.7) % 8;
       const px = baseCol + Math.sin(sync.worldTime * 0.02 + i) * 0.6;
       const py = isLevel2 ? 1.0 + drift : 8.5 - drift * 0.75;

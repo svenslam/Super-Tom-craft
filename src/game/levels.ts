@@ -10,6 +10,7 @@ import {
   LetterKey,
   PORTAL_2D_COL,
   PickaxeItem,
+  PoisonMushroom,
   RedstoneSystem,
   Return2DPortal,
   SecretPipeSystem,
@@ -26,6 +27,7 @@ export interface BuiltLevel {
   slimeballs: SlimeballItem[];
   pickaxeItems: PickaxeItem[];
   enemies: EnemyEntity[];
+  poisonMushrooms: PoisonMushroom[];
   redstoneSystem: RedstoneSystem | null;
   secretPipeSystem: SecretPipeSystem | null;
   ghastBoss: GhastBoss | null;
@@ -67,6 +69,8 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   const slimeballs: SlimeballItem[] = [];
   const pickaxeItems: PickaxeItem[] = [];
   const enemies: EnemyEntity[] = [];
+  const poisonMushrooms: PoisonMushroom[] = [];
+  let nextMushroomId = 1;
   let redstoneSystem: RedstoneSystem | null = null;
   let secretPipeSystem: SecretPipeSystem | null = null;
   let ghastBoss: GhastBoss | null = null;
@@ -78,12 +82,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       ? [
           [26, 28],
           [53, 55],
-          [116, 119],
+          [138, 141],
         ]
       : [
           [22, 27],
           [48, 51],
-          [112, 116],
+          [134, 138],
         ];
   const isPit = (col: number) =>
     pits.some(([start, end]) => col >= start && col <= end);
@@ -163,6 +167,15 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     }
   };
 
+  const addPoisonMushroom = (c: number, lane: -1 | 0 | 1) => {
+    poisonMushrooms.push({
+      id: nextMushroomId++,
+      col: c,
+      row: 12,
+      lane,
+    });
+  };
+
   if (levelNum === 1) {
     // =====================================================================
     // LEVEL 1: OVERWORLD & SINTERKLAAS KASTEEL (+ 3D FIRST-PERSON ZONE)
@@ -230,71 +243,80 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       pressAnim: 0,
     };
 
-    // Gouden/Kristallen 3D-Loper tussen kolom 82 en 103 (super makkelijk, geen valkuilen!)
-    for (let c = 82; c <= 103; c++) {
+    // Gouden/Kristallen 3D-Loper tussen kolom 82 en 125 (lekker lang 3-blokken breed pad!)
+    for (let c = 82; c <= 125; c++) {
       setBlock(c, 13, 17);
     }
-    for (let c = 84; c <= 90; c++) {
+    for (const c of [84, 85, 89, 90, 95, 96, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
       addDiamond(c, 11);
     }
-    // Zwevende Letter J midden op het pad (makkelijk te pakken zonder omhoog te kijken!)
-    addFloatingLetter(93, 11, 'J');
-    for (let c = 96; c <= 101; c++) {
-      addDiamond(c, 11);
-    }
+    // Zwevende Letter J midden op het lange 3D-pad!
+    addFloatingLetter(104, 11, 'J');
 
-    // 2D Terug-Portaal op kolom 104: terug naar 2D en door met het spel!
+    // Giftige paddestoelen (1 blok groot) op wisselende banen om omheen te lopen!
+    addPoisonMushroom(87, 0);
+    addPoisonMushroom(91, -1);
+    addPoisonMushroom(94, 1);
+    addPoisonMushroom(98, 0);
+    addPoisonMushroom(101, -1);
+    addPoisonMushroom(101, 1);
+    addPoisonMushroom(108, 0);
+    addPoisonMushroom(112, 1);
+    addPoisonMushroom(116, -1);
+    addPoisonMushroom(120, 0);
+
+    // 2D Terug-Portaal op kolom 126: terug naar 2D en door met het spel!
     return2DPortal = {
       col: PORTAL_2D_COL,
       row: 12,
     };
 
-    addPipe(106, 2);
-    enemies.push(createEnemy('slime', 108 * TILE, 11 * TILE));
-    enemies.push(createEnemy('creeper', 112 * TILE, 11 * TILE));
+    addPipe(128, 2);
+    enemies.push(createEnemy('slime', 130 * TILE, 11 * TILE));
+    enemies.push(createEnemy('creeper', 134 * TILE, 11 * TILE));
 
-    setBlock(110, 10, 4);
-    setBlock(111, 10, 13);
-    setBlock(112, 10, 4);
-    addDiamond(111, 8);
+    setBlock(132, 10, 4);
+    setBlock(133, 10, 13);
+    setBlock(134, 10, 4);
+    addDiamond(133, 8);
 
-    addDiamond(117, 8);
-    addDiamond(118, 8);
+    addDiamond(139, 8);
+    addDiamond(140, 8);
 
-    setBlock(121, 12, 12);
+    setBlock(143, 12, 12);
 
-    for (let c = 123; c <= 129; c++) {
+    for (let c = 145; c <= 151; c++) {
       setBlock(c, 9, 4);
-      if (c % 2 === 1 && c !== 126) addDiamond(c, 7);
+      if (c % 2 === 1 && c !== 148) addDiamond(c, 7);
     }
-    setLetterBlock(126, 9, 'O');
+    setLetterBlock(148, 9, 'O');
 
-    enemies.push(createEnemy('slime', 125 * TILE, 11 * TILE));
-    enemies.push(createEnemy('creeper', 132 * TILE, 11 * TILE));
+    enemies.push(createEnemy('slime', 147 * TILE, 11 * TILE));
+    enemies.push(createEnemy('creeper', 154 * TILE, 11 * TILE));
 
     // Laatste trap (omhoog én omlaag zodat je nooit vast komt te zitten!)
     const stairHeights1 = [1, 2, 3, 4, 4, 3, 2, 1];
     stairHeights1.forEach((height, idx) => {
-      const col = 139 + idx;
+      const col = 161 + idx;
       for (let h = 0; h < height; h++) {
         setBlock(col, 12 - h, 3);
       }
     });
 
-    setBlock(151, 12, 10);
+    setBlock(173, 12, 10);
 
-    for (let c = 155; c <= 159; c++) {
+    for (let c = 177; c <= 181; c++) {
       for (let r = 8; r <= 12; r++) {
         setBlock(c, r, 10);
       }
     }
-    setBlock(155, 7, 10);
-    setBlock(157, 7, 10);
-    setBlock(159, 7, 10);
-    setBlock(157, 9, 5);
+    setBlock(177, 7, 10);
+    setBlock(179, 7, 10);
+    setBlock(181, 7, 10);
+    setBlock(179, 9, 5);
 
     addSlimeballItem(43 * TILE + 6, 5 * TILE + 6, 0);
-    addSlimeballItem(128 * TILE + 6, 7 * TILE + 6, 0);
+    addSlimeballItem(150 * TILE + 6, 7 * TILE + 6, 0);
   } else {
     // =====================================================================
     // LEVEL 2: DE NETHER SINTERKLAAS-WERELD (+ 3D THIRD-PERSON ZONE!)
@@ -375,20 +397,29 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       pressAnim: 0,
     };
 
-    // Gouden & Redstone Nether-brug over de gloeiende lava (cols 82..103)
-    for (let c = 82; c <= 103; c++) {
+    // Gouden & Redstone Nether-brug over de gloeiende lava (cols 82..125, lekker lang!)
+    for (let c = 82; c <= 125; c++) {
       setBlock(c, 13, c % 3 === 0 ? 15 : 17);
     }
-    for (let c = 84; c <= 90; c++) {
+    for (const c of [84, 85, 88, 89, 92, 93, 96, 97, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
       addDiamond(c, 11);
     }
-    // Zwevende Letter J midden op de gouden Nether-brug!
-    addFloatingLetter(93, 11, 'J');
-    for (let c = 96; c <= 101; c++) {
-      addDiamond(c, 11);
-    }
+    // Zwevende Letter J midden op de lange gouden Nether-brug!
+    addFloatingLetter(104, 11, 'J');
 
-    // 2D Terug-Portaal op kolom 104: terug naar 2D en door met het spel!
+    // Giftige Nether-paddestoelen (1 blok groot) om omheen te slalommen!
+    addPoisonMushroom(86, 0);
+    addPoisonMushroom(90, 1);
+    addPoisonMushroom(94, -1);
+    addPoisonMushroom(98, 0);
+    addPoisonMushroom(101, -1);
+    addPoisonMushroom(101, 1);
+    addPoisonMushroom(108, -1);
+    addPoisonMushroom(112, 0);
+    addPoisonMushroom(116, 1);
+    addPoisonMushroom(120, 0);
+
+    // 2D Terug-Portaal op kolom 126: terug naar 2D en door met het spel!
     return2DPortal = {
       col: PORTAL_2D_COL,
       row: 12,
@@ -396,7 +427,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
 
     // Na het 2D Terug-Portaal wacht de vliegende Nether-Ghast!
     ghastBoss = {
-      x: 109 * TILE,
+      x: 131 * TILE,
       y: 3.4 * TILE,
       z: 0,
       w: 44,
@@ -407,41 +438,41 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       hp: 2,
     };
 
-    addPipe(106, 2);
-    enemies.push(createEnemy('creeper', 108 * TILE, 11 * TILE));
+    addPipe(128, 2);
+    enemies.push(createEnemy('creeper', 130 * TILE, 11 * TILE));
 
-    addPickaxeItem(119, 12, 14);
-    for (let r = 0; r <= 12; r++) setBlock(123, r, 14);
-    setLetterBlock(126, 10, 'O');
-    setBlock(125, 10, 5);
-    setBlock(127, 10, 16);
-    for (let r = 0; r <= 12; r++) setBlock(130, r, 14);
+    addPickaxeItem(141, 12, 14);
+    for (let r = 0; r <= 12; r++) setBlock(145, r, 14);
+    setLetterBlock(148, 10, 'O');
+    setBlock(147, 10, 5);
+    setBlock(149, 10, 16);
+    for (let r = 0; r <= 12; r++) setBlock(152, r, 14);
 
-    enemies.push(createEnemy('slime', 134 * TILE, 11 * TILE));
+    enemies.push(createEnemy('slime', 156 * TILE, 11 * TILE));
 
     // Laatste trap van Level 2 (omhoog én omlaag zodat je nooit vast komt te zitten!)
     const stairHeights2 = [1, 2, 3, 4, 4, 3, 2, 1];
     stairHeights2.forEach((height, idx) => {
-      const col = 139 + idx;
+      const col = 161 + idx;
       for (let h = 0; h < height; h++) {
         setBlock(col, 12 - h, 3);
       }
     });
 
-    setBlock(151, 12, 10);
+    setBlock(173, 12, 10);
 
-    for (let c = 155; c <= 159; c++) {
+    for (let c = 177; c <= 181; c++) {
       for (let r = 8; r <= 12; r++) {
         setBlock(c, r, 10);
       }
     }
-    setBlock(155, 7, 10);
-    setBlock(157, 7, 10);
-    setBlock(159, 7, 10);
-    setBlock(157, 9, 6);
+    setBlock(177, 7, 10);
+    setBlock(179, 7, 10);
+    setBlock(181, 7, 10);
+    setBlock(179, 9, 6);
 
     addSlimeballItem(39 * TILE + 6, 5 * TILE + 6, 0);
-    addSlimeballItem(125 * TILE + 6, 8 * TILE + 6, 0);
+    addSlimeballItem(147 * TILE + 6, 8 * TILE + 6, 0);
   }
 
   return {
@@ -452,6 +483,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     slimeballs,
     pickaxeItems,
     enemies,
+    poisonMushrooms,
     redstoneSystem,
     secretPipeSystem,
     ghastBoss,

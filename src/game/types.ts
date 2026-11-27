@@ -1,12 +1,15 @@
 export const BASE_HEIGHT = 480;
 export const TILE = 32;
-export const LEVEL_COLS = 162;
+export const LEVEL_COLS = 184;
 export const LEVEL_ROWS = 15;
 export const LEVEL_WIDTH = LEVEL_COLS * TILE;
 export const SLIME_BOOST_MAX = 480;
 export const BUTTON_3D_COL = 80;
 export const BUTTON_3D_ROW = 12;
-export const PORTAL_2D_COL = 104;
+export const PORTAL_2D_COL = 126;
+export const BLOCKADE_COL = 171;
+export const FLAG_GOAL_COL = 173;
+export const CASTLE_DOOR_COL = 178.5;
 
 export enum GAME_STATE {
   START = 'START',
@@ -169,6 +172,13 @@ export interface ThreeDButton {
 export interface Return2DPortal {
   col: number;
   row: number;
+}
+
+export interface PoisonMushroom {
+  id: number;
+  col: number;
+  row: number;
+  lane: -1 | 0 | 1;
 }
 
 export interface PlayerState {

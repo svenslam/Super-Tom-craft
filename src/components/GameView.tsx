@@ -5,9 +5,12 @@ import { SoundFX } from '../game/sound';
 import { ThreeWorldRenderer } from '../game/threeWorld';
 import {
   BASE_HEIGHT,
+  BLOCKADE_COL,
   BlockBounce,
+  CASTLE_DOOR_COL,
   DiamondItem,
   EnemyEntity,
+  FLAG_GOAL_COL,
   FireballEntity,
   FloatingTextEntity,
   GAME_STATE,
@@ -21,6 +24,7 @@ import {
   ParticleEntity,
   PickaxeItem,
   PlayerState,
+  PoisonMushroom,
   PowerupItem,
   RedstoneSystem,
   Return2DPortal,
@@ -136,6 +140,7 @@ export const GameView: React.FC = () => {
     let slimeballs: SlimeballItem[] = [];
     let pickaxeItems: PickaxeItem[] = [];
     let enemies: EnemyEntity[] = [];
+    let poisonMushrooms: PoisonMushroom[] = [];
     let fireballs: FireballEntity[] = [];
     let nextFireballId = 1;
     let powerups: PowerupItem[] = [];
@@ -165,8 +170,8 @@ export const GameView: React.FC = () => {
     };
 
     const flagGoal = {
-      x: 151 * TILE + 12,
-      blockadeX: 149 * TILE + 8,
+      x: FLAG_GOAL_COL * TILE + 12,
+      blockadeX: BLOCKADE_COL * TILE + 8,
       topY: 3 * TILE,
       bottomY: 13 * TILE,
       flagY: 3 * TILE + 8,
@@ -175,7 +180,7 @@ export const GameView: React.FC = () => {
     };
 
     const castleDoor = {
-      x: 156.5 * TILE,
+      x: CASTLE_DOOR_COL * TILE,
       y: 10 * TILE,
       w: TILE * 2,
       h: TILE * 3,
@@ -266,6 +271,7 @@ export const GameView: React.FC = () => {
       slimeballs = built.slimeballs;
       pickaxeItems = built.pickaxeItems;
       enemies = built.enemies;
+      poisonMushrooms = built.poisonMushrooms;
       redstoneSystem = built.redstoneSystem;
       secretPipeSystem = built.secretPipeSystem;
       ghastBoss = built.ghastBoss;
@@ -891,11 +897,7 @@ export const GameView: React.FC = () => {
             player.vz *= FRICTION;
           }
         } else {
-          // Level 1 First-Person: gentle horizontal steering, locked horizon
-          const turnSpeed = 0.042;
-          if (keys.left) player.yaw += turnSpeed;
-          if (keys.right) player.yaw -= turnSpeed;
-
+          // Level 1 First-Person: smooth left/right strafing across the 3 lanes (locked horizon)
           const fx = -Math.sin(player.yaw);
           const fz = -Math.cos(player.yaw);
           const rx = Math.cos(player.yaw);
@@ -905,8 +907,8 @@ export const GameView: React.FC = () => {
           let moveR = 0;
           if (keys.up) moveF += 1;
           if (keys.down) moveF -= 1;
-          if (keys.strafeRight) moveR += 1;
-          if (keys.strafeLeft) moveR -= 1;
+          if (keys.right || keys.strafeRight) moveR += 1;
+          if (keys.left || keys.strafeLeft) moveR -= 1;
 
           let wishX = fx * moveF + rx * moveR;
           let wishZ = fz * moveF + rz * moveR;
@@ -1567,6 +1569,28 @@ export const GameView: React.FC = () => {
         }
       });
 
+      // --- GIFTIGE PADDESTOELEN (1-BLOK OBSTAKELS OP 3-BANEN PAD) ---
+      poisonMushrooms.forEach((m) => {
+        if (!is3DMode && m.lane !== 0) return;
+        const mx = m.col * TILE;
+        const my = m.row * TILE;
+        const mz = m.lane * TILE;
+        if (
+          player.x < mx + TILE - 5 &&
+          player.x + player.w > mx + 5 &&
+          player.y < my + TILE &&
+          player.y + player.h > my + 8 &&
+          (!is3DMode || Math.abs(player.z - mz) < 18)
+        ) {
+          spawnParticles(mx + 16, my + 12, '#a855f7', 12, mz);
+          player.vx = -3.2;
+          player.vy = -4.2;
+          hurtPlayer(
+            'Au! Dat was een giftige paddestoel! Loop er links of rechts omheen.',
+          );
+        }
+      });
+
       // --- GOAL REACHED ---
       if (
         allLettersCollected() &&
@@ -1783,6 +1807,7 @@ export const GameView: React.FC = () => {
           letterItems,
           powerups,
           enemies,
+          poisonMushrooms,
           fireballs,
           ghastBoss,
           redstoneSystem,
@@ -1817,6 +1842,7 @@ export const GameView: React.FC = () => {
           letterItems,
           powerups,
           enemies,
+          poisonMushrooms,
           fireballs,
           ghastBoss,
           redstoneSystem,
@@ -2034,8 +2060,8 @@ export const GameView: React.FC = () => {
             <span className="text-slate-500">·</span>
             <span>
               {hud.viewMode3D === 'third-person'
-                ? 'WASD / Pijlen: Loop over de brug'
-                : 'W/▲ Vooruit • Pijlen/Sleep: Links & Rechts'}
+                ? 'WASD / Pijlen: Ontwijk de paddestoelen'
+                : 'W/▲ Vooruit • A/D of ◀/▶: Loop om paddestoelen heen'}
             </span>
             <span className="text-slate-500">·</span>
             <span>Spatie: Springen</span>

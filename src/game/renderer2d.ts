@@ -13,6 +13,7 @@ import {
   ParticleEntity,
   PickaxeItem,
   PlayerState,
+  PoisonMushroom,
   PowerupItem,
   RedstoneSystem,
   Return2DPortal,
@@ -38,6 +39,7 @@ export interface Render2DState {
   letterItems: LetterItem[];
   powerups: PowerupItem[];
   enemies: EnemyEntity[];
+  poisonMushrooms: PoisonMushroom[];
   fireballs: FireballEntity[];
   ghastBoss: GhastBoss | null;
   redstoneSystem: RedstoneSystem | null;
@@ -565,6 +567,27 @@ export function render2DScene(
     ctx.fillRect(px + 2, py + 7, 20, 12);
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(px + 5, py + 7, 5, 5);
+  });
+
+  // 8b. Giftige Paddestoelen (middenbaan zichtbaar in 2D)
+  s.poisonMushrooms.forEach((m) => {
+    if (m.lane !== 0) return;
+    const mx = Math.floor(m.col * TILE - cameraX);
+    const my = Math.floor(m.row * TILE);
+    if (mx < -40 || mx > logicalWidth + 40) return;
+    // Steel
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillRect(mx + 10, my + 16, 12, 16);
+    // Giftige paarse hoed
+    ctx.fillStyle = '#9333ea';
+    ctx.fillRect(mx + 2, my + 4, 28, 13);
+    ctx.fillStyle = '#c026d3';
+    ctx.fillRect(mx + 5, my + 1, 22, 6);
+    // Gifgroene stippen
+    ctx.fillStyle = '#a3e635';
+    ctx.fillRect(mx + 6, my + 7, 5, 5);
+    ctx.fillRect(mx + 19, my + 6, 5, 5);
+    ctx.fillRect(mx + 13, my + 3, 5, 4);
   });
 
   // 9. Enemies
