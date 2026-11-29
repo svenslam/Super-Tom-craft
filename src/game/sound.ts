@@ -264,4 +264,20 @@ export class SoundFX {
       this.playTone(note.f * 0.5, 'triangle', note.d, note.t, null, 0.13);
     });
   }
+
+  ghastDramaticEntrance() {
+    // Low ominous Nether rumble + eerie Ghast wail
+    this.playTone(110, 'sawtooth', 0.65, 0, 58, 0.22);
+    this.playTone(620, 'triangle', 0.45, 0.12, 310, 0.16);
+    this.playTone(440, 'sine', 0.55, 0.32, 220, 0.14);
+  }
+
+  ghastAbduct() {
+    // Suspenseful descending/warping Nether abduction motif
+    const notes = [392.0, 369.99, 349.23, 311.13, 277.18, 220.0];
+    notes.forEach((f, i) => {
+      this.playTone(f, 'sawtooth', 0.28, i * 0.22, f * 0.94, 0.14);
+      this.playTone(f * 0.5, 'triangle', 0.3, i * 0.22, null, 0.15);
+    });
+  }
 }

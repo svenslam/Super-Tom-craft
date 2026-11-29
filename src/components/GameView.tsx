@@ -16,6 +16,7 @@ import {
   GAME_STATE,
   GhastBoss,
   HudSnapshot,
+  IsaCutscene,
   LEVEL_COLS,
   LEVEL_ROWS,
   LEVEL_WIDTH,
@@ -162,6 +163,7 @@ export const GameView: React.FC = () => {
     let ghastBoss: GhastBoss | null = null;
     let threeDButton: ThreeDButton | null = null;
     let return2DPortal: Return2DPortal | null = null;
+    let isaCutscene: IsaCutscene | null = null;
 
     const checkpoint = {
       x: 78 * TILE,
@@ -291,6 +293,28 @@ export const GameView: React.FC = () => {
       flagGoal.reached = false;
       flagGoal.warningTimer = 0;
       flagGoal.flagY = flagGoal.topY + 8;
+
+      if (levelNum === 1) {
+        isaCutscene = {
+          active: true,
+          phase: 'waiting',
+          timer: 0,
+          isaX: (CASTLE_DOOR_COL - 2.2) * TILE,
+          isaY: 13 * TILE - 30,
+          isaFacing: -1,
+          isaMood: 'happy',
+          speechText: null,
+          ghastVisible: false,
+          ghastX: (CASTLE_DOOR_COL + 8) * TILE,
+          ghastY: -60,
+          ghastW: 48,
+          ghastH: 48,
+          skyDarken: 0,
+          portalOpen: 0,
+        };
+      } else {
+        isaCutscene = null;
+      }
     };
 
     const resetPlayerToSpawn = () => {
@@ -727,6 +751,9 @@ export const GameView: React.FC = () => {
     };
 
     const triggerVictorySequence = () => {
+      if (is3DMode) {
+        toggle3DMode(false);
+      }
       state = GAME_STATE.VICTORY_SLIDE;
       flagGoal.reached = true;
       player.vx = 0;
@@ -734,6 +761,11 @@ export const GameView: React.FC = () => {
       player.vz = 0;
       player.x = flagGoal.x - player.w + 4;
       score += 1000;
+      if (currentLevel === 1 && isaCutscene) {
+        isaCutscene.phase = 'slide';
+        isaCutscene.timer = 0;
+        isaCutscene.speechText = 'JAAA TOM! ♥';
+      }
       if (document.pointerLockElement) document.exitPointerLock?.();
       syncHud();
       sfx.victoryFanfare();
@@ -790,31 +822,153 @@ export const GameView: React.FC = () => {
       floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
 
       if (state === GAME_STATE.VICTORY_SLIDE) {
+        const slideSpeed = currentLevel === 1 ? 2.2 : 3.5;
         if (flagGoal.flagY < flagGoal.bottomY - 36) {
-          flagGoal.flagY += 3.5;
+          flagGoal.flagY += slideSpeed;
+        }
+        if (currentLevel === 1) {
+          cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.05;
         }
         if (player.y + player.h < flagGoal.bottomY) {
-          player.y = Math.min(flagGoal.bottomY - player.h, player.y + 3.5);
+          player.y = Math.min(flagGoal.bottomY - player.h, player.y + slideSpeed);
         } else {
           state = GAME_STATE.ENTER_DOOR;
           player.facing = 1;
           player.yaw = -Math.PI / 2;
-          addFloatingText(
-            player.x + 20,
-            player.y - 16,
-            'OP NAAR DE POORT!',
-            '#fde047',
-          );
+          if (currentLevel === 1 && isaCutscene) {
+            isaCutscene.phase = 'reunion';
+            isaCutscene.timer = 0;
+            isaCutscene.speechText = 'Hoera Tom! Je hebt het gehaald! ♥';
+          } else {
+            addFloatingText(
+              player.x + 20,
+              player.y - 16,
+              'OP NAAR DE POORT!',
+              '#fde047',
+            );
+          }
         }
         confetti.forEach((c) => {
           c.x += c.vx + Math.sin(worldTime * 0.05 + c.rot) * 0.8;
-          c.y += c.vy;
+          c.y += c.vy * (currentLevel === 1 ? 0.7 : 1);
           if (c.y > logicalHeight + 10) c.y = -10;
         });
         return;
       }
 
       if (state === GAME_STATE.ENTER_DOOR) {
+        if (currentLevel === 1 && isaCutscene) {
+          isaCutscene.timer++;
+          cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.05;
+
+          confetti.forEach((c) => {
+            c.x += c.vx + Math.sin(worldTime * 0.04 + c.rot) * 0.6;
+            c.y += c.vy * 0.65;
+            if (c.y > logicalHeight + 10) c.y = -10;
+          });
+
+          if (isaCutscene.phase === 'reunion') {
+            const stopX = isaCutscene.isaX - 30;
+            if (player.x < stopX) {
+              player.walkFrame += 0.16;
+              player.x = Math.min(stopX, player.x + 1.6);
+            } else {
+              player.walkFrame = 0;
+            }
+            if (isaCutscene.timer % 24 === 8) {
+              addFloatingText(
+                isaCutscene.isaX + 12,
+                isaCutscene.isaY - 10,
+                '♥',
+                '#f472b6',
+              );
+            }
+            if (isaCutscene.timer >= 145) {
+              isaCutscene.phase = 'ghast_approach';
+              isaCutscene.timer = 0;
+              isaCutscene.ghastVisible = true;
+              isaCutscene.ghastX = (CASTLE_DOOR_COL + 8.5) * TILE;
+              isaCutscene.ghastY = -56;
+              isaCutscene.speechText = 'HE?! WAT IS DAT?!';
+              screenShake = 12;
+              sfx.ghastDramaticEntrance();
+            }
+          } else if (isaCutscene.phase === 'ghast_approach') {
+            isaCutscene.skyDarken = Math.min(1, isaCutscene.skyDarken + 0.012);
+            const targetGX = isaCutscene.isaX - 12;
+            const targetGY = isaCutscene.isaY - 56;
+            isaCutscene.ghastX += (targetGX - isaCutscene.ghastX) * 0.042;
+            isaCutscene.ghastY += (targetGY - isaCutscene.ghastY) * 0.042;
+
+            if (isaCutscene.timer === 55) {
+              isaCutscene.isaMood = 'shocked';
+              isaCutscene.speechText = 'OH NEE! EEN GHAST! HELP!!';
+              screenShake = 8;
+              addFloatingText(
+                player.x + 12,
+                player.y - 20,
+                '❗ ISA!!',
+                '#ef4444',
+              );
+            }
+            if (isaCutscene.timer >= 135) {
+              isaCutscene.phase = 'abduct';
+              isaCutscene.timer = 0;
+              isaCutscene.speechText = 'RED ME IN LEVEL 2, TOM!!';
+              sfx.ghastAbduct();
+            }
+          } else if (isaCutscene.phase === 'abduct') {
+            isaCutscene.portalOpen = Math.min(1, isaCutscene.portalOpen + 0.025);
+            isaCutscene.ghastX += 0.45;
+            isaCutscene.ghastY -= 0.92;
+            isaCutscene.isaX = isaCutscene.ghastX + 12;
+            isaCutscene.isaY = isaCutscene.ghastY + 46;
+
+            if (player.x < castleDoor.x + 8) {
+              player.walkFrame += 0.16;
+              player.x += 1.5;
+            } else {
+              player.walkFrame = 0;
+            }
+
+            if (isaCutscene.timer % 5 === 0) {
+              spawnParticles(
+                isaCutscene.ghastX + 24,
+                isaCutscene.ghastY + 24,
+                '#a855f7',
+                3,
+              );
+              spawnParticles(
+                isaCutscene.isaX + 12,
+                isaCutscene.isaY + 12,
+                '#f472b6',
+                2,
+              );
+            }
+
+            if (isaCutscene.timer >= 195) {
+              sfx.portalEnter();
+              spawnParticles(
+                castleDoor.x + 74,
+                58,
+                '#a855f7',
+                28,
+              );
+              spawnParticles(
+                castleDoor.x + 74,
+                58,
+                '#fde047',
+                18,
+              );
+              isaCutscene.ghastVisible = false;
+              isaCutscene.phase = 'done';
+              state = GAME_STATE.VICTORY;
+              syncHud();
+            }
+          }
+          return;
+        }
+
         const doorCenterX = castleDoor.x + castleDoor.w / 2 - player.w / 2;
         player.walkFrame += 0.25;
         player.x += 2.6;
@@ -1849,6 +2003,7 @@ export const GameView: React.FC = () => {
           secretPipeSystem,
           threeDButton,
           return2DPortal,
+          isaCutscene,
           checkpoint,
           flagGoal,
           castleDoor,
@@ -2132,8 +2287,8 @@ export const GameView: React.FC = () => {
             </div>
             <div className="mb-3 text-sm font-black uppercase text-[#15803d] sm:text-lg">
               {hud.level === 1
-                ? 'Tom liep door de kasteeldeur!'
-                : 'De Nether-wereld is ook verslagen!'}
+                ? 'Oh nee! Een Ghast heeft Isa meegenomen naar Level 2!'
+                : 'De Nether-wereld is verslagen en Isa is gered!'}
             </div>
             <div className="my-4 rounded-lg border-4 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#facc15] p-4 shadow-[inset_0_3px_0_#fef9c3,0_6px_0_#78350f]">
               <div className="mb-2 text-xs font-black uppercase tracking-wider text-[#92400e] sm:text-sm">
@@ -2157,7 +2312,7 @@ export const GameView: React.FC = () => {
                   onClick={() => actionsRef.current?.nextLevel()}
                   className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white hover:brightness-105 active:translate-y-0.5 sm:text-xl"
                 >
-                  DOOR NAAR LEVEL 2 ➔
+                  RED ISA IN LEVEL 2 ➔
                 </button>
               )}
               <button

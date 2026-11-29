@@ -204,6 +204,24 @@ export interface PlayerState {
   jumpBuffer: number;
 }
 
+export interface IsaCutscene {
+  active: boolean;
+  phase: 'waiting' | 'slide' | 'reunion' | 'ghast_approach' | 'abduct' | 'done';
+  timer: number;
+  isaX: number;
+  isaY: number;
+  isaFacing: 1 | -1;
+  isaMood: 'happy' | 'shocked';
+  speechText: string | null;
+  ghastVisible: boolean;
+  ghastX: number;
+  ghastY: number;
+  ghastW: number;
+  ghastH: number;
+  skyDarken: number;
+  portalOpen: number;
+}
+
 export interface HudSnapshot {
   state: GAME_STATE;
   level: number;

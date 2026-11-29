@@ -7,6 +7,7 @@ import {
   FloatingTextEntity,
   GAME_STATE,
   GhastBoss,
+  IsaCutscene,
   LEVEL_COLS,
   LEVEL_ROWS,
   LetterItem,
@@ -46,6 +47,7 @@ export interface Render2DState {
   secretPipeSystem: SecretPipeSystem | null;
   threeDButton: ThreeDButton | null;
   return2DPortal: Return2DPortal | null;
+  isaCutscene: IsaCutscene | null;
   checkpoint: { x: number; y: number; activated: boolean };
   flagGoal: {
     x: number;
@@ -112,6 +114,11 @@ export function render2DScene(
   }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+  if (s.isaCutscene && s.isaCutscene.skyDarken > 0) {
+    ctx.fillStyle = `rgba(30, 6, 52, ${(s.isaCutscene.skyDarken * 0.58).toFixed(2)})`;
+    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+  }
 
   const sunX = logicalWidth - 110;
   if (s.level === 1) {
@@ -711,6 +718,176 @@ export function render2DScene(
         ctx.fillStyle = '#78350f';
         ctx.fillRect(px + 6, py + 8, 5, 2);
       }
+    }
+  }
+
+  // 10b. Isa & Level 1 Einde-Cutscene (Prinses Isa + Minecraft Ghast)
+  if (s.isaCutscene && s.isaCutscene.active && s.isaCutscene.phase !== 'done') {
+    const ic = s.isaCutscene;
+    const ix = Math.floor(ic.isaX - cameraX);
+    const iy = Math.floor(ic.isaY);
+
+    // Zwart-paars Nether-luchtportaal voor het ontvoeren naar Level 2
+    if (ic.portalOpen > 0) {
+      const px = Math.floor(s.castleDoor.x + 74 - cameraX);
+      const py = 58;
+      const pw = Math.floor(54 * ic.portalOpen);
+      const ph = Math.floor(72 * ic.portalOpen);
+      ctx.fillStyle = '#3b0764';
+      ctx.fillRect(px - pw / 2 - 4, py - ph / 2 - 4, pw + 8, ph + 8);
+      ctx.fillStyle = `rgba(168, 85, 247, ${0.75 + Math.sin(worldTime * 0.2) * 0.2})`;
+      ctx.fillRect(px - pw / 2, py - ph / 2, pw, ph);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(px - pw / 4, py - ph / 4, pw / 2, ph / 2);
+    }
+
+    if (ix >= -120 && ix <= logicalWidth + 120) {
+      const happyHop =
+        ic.phase === 'reunion'
+          ? -Math.abs(Math.sin(worldTime * 0.2)) * 5
+          : ic.phase === 'waiting'
+            ? -Math.abs(Math.sin(worldTime * 0.08)) * 2
+            : 0;
+      const dy = Math.floor(iy + happyHop);
+
+      // Lang donkerblond haar (achterkant)
+      ctx.fillStyle = '#9a6b2f';
+      ctx.fillRect(ix + 2, dy + 3, 20, 17);
+      ctx.fillStyle = '#b4833e';
+      ctx.fillRect(ix + 4, dy + 2, 16, 15);
+
+      // Schoentjes
+      ctx.fillStyle = '#9d174d';
+      ctx.fillRect(ix + 5, dy + 26, 5, 4);
+      ctx.fillRect(ix + 14, dy + 26, 5, 4);
+
+      // Roze prinsessenjurk
+      ctx.fillStyle = '#db2777';
+      ctx.fillRect(ix + 4, dy + 13, 16, 13);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(ix + 3, dy + 18, 18, 8);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(ix + 9, dy + 13, 6, 12);
+
+      // Armen (omhoog zwaaien bij blijdschap of schrik!)
+      const armUp =
+        ic.isaMood === 'shocked' || ic.phase === 'reunion'
+          ? -5 + Math.sin(worldTime * 0.3) * 2
+          : 0;
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
+      ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
+
+      // Gezicht
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(ix + 5, dy + 3, 14, 10);
+
+      // Donkerblond haar bovenop & lokken aan zijkant
+      ctx.fillStyle = '#b4833e';
+      ctx.fillRect(ix + 4, dy + 1, 16, 4);
+      ctx.fillStyle = '#cfa15a';
+      ctx.fillRect(ix + 6, dy + 1, 12, 2);
+      ctx.fillStyle = '#9a6b2f';
+      ctx.fillRect(ix + 4, dy + 4, 3, 10);
+      ctx.fillRect(ix + 17, dy + 4, 3, 10);
+
+      // Klein gouden kroontje / tiara
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(ix + 8, dy - 2, 8, 3);
+      ctx.fillRect(ix + 8, dy - 4, 2, 2);
+      ctx.fillRect(ix + 11, dy - 4, 2, 2);
+      ctx.fillRect(ix + 14, dy - 4, 2, 2);
+
+      // Ogen & mond (blij of geschrokken)
+      ctx.fillStyle = '#111827';
+      if (ic.isaFacing === -1) {
+        ctx.fillRect(ix + 7, dy + 6, 2, 2);
+        ctx.fillRect(ix + 12, dy + 6, 2, 2);
+      } else {
+        ctx.fillRect(ix + 10, dy + 6, 2, 2);
+        ctx.fillRect(ix + 15, dy + 6, 2, 2);
+      }
+      ctx.fillStyle = ic.isaMood === 'shocked' ? '#7f1d1d' : '#be185d';
+      ctx.fillRect(
+        ix + (ic.isaFacing === -1 ? 9 : 11),
+        dy + 9,
+        ic.isaMood === 'shocked' ? 4 : 5,
+        ic.isaMood === 'shocked' ? 3 : 2,
+      );
+
+      // Altijd duidelijke aanwijzing / naamplaatje: "Isa"
+      const badgeW = 38;
+      const badgeH = 16;
+      const badgeX = ix + 12 - badgeW / 2;
+      const badgeY = dy - 24;
+      ctx.fillStyle = 'rgba(17, 24, 39, 0.9)';
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Isa', ix + 12, badgeY + 12);
+
+      // Tekstballon tijdens de eindscène
+      if (ic.speechText) {
+        ctx.font = 'bold 12px "Courier New", monospace';
+        const textW = Math.max(120, ctx.measureText(ic.speechText).width + 20);
+        const bx = Math.min(
+          logicalWidth - textW - 10,
+          Math.max(10, ix + 12 - textW / 2),
+        );
+        const by = badgeY - 32;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx, by, textW, 24);
+        ctx.strokeStyle = ic.isaMood === 'shocked' ? '#dc2626' : '#ec4899';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx, by, textW, 24);
+        ctx.fillStyle = ic.isaMood === 'shocked' ? '#991b1b' : '#831843';
+        ctx.textAlign = 'center';
+        ctx.fillText(ic.speechText, bx + textW / 2, by + 16);
+      }
+    }
+
+    // Minecraft Nether-Ghast die Isa als een prinses meeneemt!
+    if (ic.ghastVisible) {
+      const gx = Math.floor(ic.ghastX - cameraX);
+      const gy = Math.floor(ic.ghastY);
+      const gw = ic.ghastW;
+      const gh = ic.ghastH;
+
+      // Tentakels (grijpen Isa vast tijdens 'abduct')
+      ctx.fillStyle = '#e2e8f0';
+      for (let t = 0; t < 5; t++) {
+        const sway = Math.sin(worldTime * 0.16 + t * 1.1) * 3;
+        const tentH = ic.phase === 'abduct' && (t === 1 || t === 3) ? 20 : 14 + sway;
+        ctx.fillRect(gx + 5 + t * 9, gy + gh - 2, 5, tentH);
+      }
+
+      // Ghast vierkant Minecraft-lijf
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(gx, gy, gw, gh);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gx, gy, gw, gh);
+
+      // Schaduwblokjes op Minecraft Ghast-huid
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(gx + 4, gy + 4, 8, 8);
+      ctx.fillRect(gx + gw - 12, gy + 6, 8, 6);
+
+      // Boze rode Nether-ogen & open mond
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(gx + 9, gy + 16, 10, 6);
+      ctx.fillRect(gx + gw - 19, gy + 16, 10, 6);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(gx + 11, gy + 22, 4, 5);
+      ctx.fillRect(gx + gw - 15, gy + 22, 4, 5);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(gx + gw / 2 - 7, gy + 30, 14, 10);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(gx + gw / 2 - 5, gy + 32, 10, 6);
     }
   }
 

@@ -1019,6 +1019,35 @@ export class ThreeWorldRenderer {
     portalSideMesh.position.set(CASTLE_DOOR_COL - 0.05, 3.5, 0);
     this.decorGroup.add(this.portalPlaneMesh, portalSideMesh);
 
+    if (sync.level === 1) {
+      const isaGrp = new THREE.Group();
+      const dressMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.6 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0xb4833e, roughness: 0.7 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde0c2, roughness: 0.75 });
+      const crownMat = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.35,
+        metalness: 0.7,
+        roughness: 0.2,
+      });
+
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.34), dressMat);
+      skirt.position.set(0, 0.36, 0);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.38), skinMat);
+      head.position.set(0, 0.84, 0);
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, 0.42), hairMat);
+      hairBack.position.set(0.14, 0.74, 0);
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), hairMat);
+      hairTop.position.set(0, 1.04, 0);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), crownMat);
+      crown.position.set(0, 1.15, 0);
+
+      isaGrp.add(skirt, head, hairBack, hairTop, crown);
+      isaGrp.position.set(CASTLE_DOOR_COL - 2.3, 2.0, 0);
+      this.decorGroup.add(isaGrp);
+    }
+
     const bGroup = new THREE.Group();
     const barrierMat = new THREE.MeshStandardMaterial({
       color: 0xef4444,
