@@ -3,6 +3,7 @@ import {
   BlockBounce,
   DiamondItem,
   EnemyEntity,
+  FinalBattleState,
   FireballEntity,
   FloatingTextEntity,
   GAME_STATE,
@@ -43,11 +44,12 @@ export interface Render2DState {
   poisonMushrooms: PoisonMushroom[];
   fireballs: FireballEntity[];
   ghastBoss: GhastBoss | null;
-  redstoneSystem: RedstoneSystem | null;
+  redstoneSystems: RedstoneSystem[];
   secretPipeSystem: SecretPipeSystem | null;
   threeDButton: ThreeDButton | null;
   return2DPortal: Return2DPortal | null;
   isaCutscene: IsaCutscene | null;
+  finalBattle: FinalBattleState | null;
   checkpoint: { x: number; y: number; activated: boolean };
   flagGoal: {
     x: number;
@@ -120,13 +122,59 @@ export function render2DScene(
     ctx.fillRect(0, 0, logicalWidth, logicalHeight);
   }
 
+  if (s.finalBattle?.started && !s.finalBattle.defeated) {
+    ctx.fillStyle = 'rgba(28, 4, 24, 0.42)';
+    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+  }
+
+  if (s.finalBattle && s.finalBattle.skyHeroGlow > 0) {
+    ctx.fillStyle = `rgba(253, 224, 71, ${(s.finalBattle.skyHeroGlow * 0.28).toFixed(2)})`;
+    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+  }
+
+  if (s.finalBattle && s.finalBattle.sunsetAlpha > 0) {
+    const sa = s.finalBattle.sunsetAlpha;
+    ctx.save();
+    ctx.globalAlpha = sa;
+    const sunsetGrad = ctx.createLinearGradient(0, 0, 0, logicalHeight);
+    sunsetGrad.addColorStop(0, '#1e103c');
+    sunsetGrad.addColorStop(0.32, '#701a75');
+    sunsetGrad.addColorStop(0.62, '#e11d48');
+    sunsetGrad.addColorStop(0.84, '#fb923c');
+    sunsetGrad.addColorStop(1, '#fde047');
+    ctx.fillStyle = sunsetGrad;
+    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+    // Fonkelende sterren hoog aan de romantische avondhemel
+    for (let st = 0; st < 26; st++) {
+      const sx = ((st * 137 + 41) % logicalWidth);
+      const sy = 52 + ((st * 73) % 145);
+      const twinkle = 0.45 + 0.55 * Math.sin(worldTime * 0.08 + st * 1.7);
+      ctx.fillStyle = `rgba(254, 249, 195, ${(twinkle * sa).toFixed(2)})`;
+      const size = st % 4 === 0 ? 3 : 2;
+      ctx.fillRect(sx, sy, size, size);
+    }
+
+    // Gouden ondergaande zon achter het kasteel
+    const glowX = logicalWidth - 150;
+    const glowY = 175;
+    const sunAura = ctx.createRadialGradient(glowX, glowY, 12, glowX, glowY, 155);
+    sunAura.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+    sunAura.addColorStop(0.35, 'rgba(253, 224, 71, 0.55)');
+    sunAura.addColorStop(0.7, 'rgba(244, 114, 182, 0.22)');
+    sunAura.addColorStop(1, 'rgba(244, 114, 182, 0)');
+    ctx.fillStyle = sunAura;
+    ctx.fillRect(glowX - 160, glowY - 160, 320, 320);
+    ctx.restore();
+  }
+
   const sunX = logicalWidth - 110;
   if (s.level === 1) {
     ctx.fillStyle = 'rgba(254, 240, 138, 0.35)';
     ctx.fillRect(sunX - 8, 32, 56, 56);
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(sunX, 40, 40, 40);
-  } else {
+  } else if (!s.finalBattle || s.finalBattle.sunsetAlpha < 0.5) {
     ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
     ctx.fillRect(sunX - 8, 32, 56, 56);
     ctx.fillStyle = '#fef9c3';
@@ -216,6 +264,15 @@ export function render2DScene(
           tile === 11 ? 'rgba(253, 224, 71, 0.42)' : 'rgba(255, 255, 255, 0.25)';
         ctx.fillRect(drawX + 2, drawY + 2, TILE - 4, 4);
       }
+
+      // Cadeautjes-strik bovenop letter-cadeaublokken (B, E, O)
+      if (tile === 11) {
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(drawX + 7, drawY - 5, 7, 5);
+        ctx.fillRect(drawX + 18, drawY - 5, 7, 5);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(drawX + 13, drawY - 4, 6, 4);
+      }
     }
   }
 
@@ -233,42 +290,64 @@ export function render2DScene(
     }
   }
 
-  // 3. Level 2 Secrets
-  if (s.level === 2) {
-    if (s.redstoneSystem) {
-      const rs = s.redstoneSystem;
-      rs.wireCols.forEach((c) => {
-        const wx = Math.floor(c * TILE - cameraX);
-        if (wx < -40 || wx > logicalWidth + 40) return;
-        ctx.fillStyle = rs.activated ? '#ef4444' : '#7f1d1d';
-        ctx.fillRect(wx + 2, 13 * TILE - 4, TILE - 4, 4);
-        if (rs.activated) {
-          ctx.fillStyle = '#fca5a5';
-          ctx.fillRect(wx + 8, 13 * TILE - 5, 16, 2);
-        }
-      });
+  // 3. Redstone Activatie (Brug, Deur & Kasteelpoort in Level 1 & Level 2)
+  s.redstoneSystems.forEach((rs) => {
+    rs.wireCols.forEach((c) => {
+      const wx = Math.floor(c * TILE - cameraX);
+      if (wx < -40 || wx > logicalWidth + 40) return;
+      ctx.fillStyle = rs.activated ? '#ef4444' : '#7f1d1d';
+      ctx.fillRect(wx + 2, 13 * TILE - 4, TILE - 4, 4);
+      if (rs.activated) {
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillRect(wx + 8, 13 * TILE - 5, 16, 2);
+      }
+    });
 
-      const lx = Math.floor(rs.leverCol * TILE - cameraX);
-      const ly = Math.floor(rs.leverRow * TILE);
-      if (lx >= -50 && lx <= logicalWidth + 50) {
-        ctx.fillStyle = '#52525b';
-        ctx.fillRect(lx + 8, ly + 22, 16, 10);
-        ctx.fillStyle = '#92400e';
-        if (rs.activated) {
-          ctx.fillRect(lx + 18, ly + 10, 5, 14);
-          ctx.fillStyle = '#ef4444';
-          ctx.fillRect(lx + 17, ly + 6, 7, 6);
-        } else {
-          ctx.fillRect(lx + 9, ly + 10, 5, 14);
-          ctx.fillStyle = '#fca5a5';
-          ctx.fillRect(lx + 8, ly + 6, 7, 6);
-          ctx.font = 'bold 11px "Courier New", monospace';
+    // Extra visuele kasteelpoort / sluitbalk op gesloten deur
+    if (!rs.activated) {
+      const dx = Math.floor(rs.doorCol * TILE - cameraX);
+      if (dx >= -60 && dx <= logicalWidth + 60) {
+        for (let r = rs.doorTopRow; r <= rs.doorBottomRow; r++) {
+          const dy = r * TILE;
+          ctx.fillStyle = '#1f2937';
+          ctx.fillRect(dx + 6, dy, 4, TILE);
+          ctx.fillRect(dx + 22, dy, 4, TILE);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(dx + 2, dy + 14, TILE - 4, 3);
+        }
+        if (rs.kind === 'castle_gate') {
+          ctx.font = 'bold 10px "Courier New", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#fde047';
-          ctx.fillText('⚡ REDSTONE', lx + 16, ly - 4);
+          ctx.fillText('🏰 POORT', dx + 16, (rs.doorTopRow - 2) * TILE - 8);
         }
       }
     }
+
+    const lx = Math.floor(rs.leverCol * TILE - cameraX);
+    const ly = Math.floor(rs.leverRow * TILE);
+    if (lx >= -90 && lx <= logicalWidth + 90) {
+      ctx.fillStyle = '#52525b';
+      ctx.fillRect(lx + 8, ly + 22, 16, 10);
+      ctx.fillStyle = '#92400e';
+      if (rs.activated) {
+        ctx.fillRect(lx + 18, ly + 10, 5, 14);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(lx + 17, ly + 6, 7, 6);
+      } else {
+        ctx.fillRect(lx + 9, ly + 10, 5, 14);
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillRect(lx + 8, ly + 6, 7, 6);
+        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(rs.label, lx + 16, ly - 5);
+      }
+    }
+  });
+
+  // 3b. Level 2 Secrets (Geheime Buis & Ghast)
+  if (s.level === 2) {
 
     if (s.secretPipeSystem && !s.secretPipeSystem.used) {
       const px = Math.floor(s.secretPipeSystem.entryCol * TILE - cameraX);
@@ -309,15 +388,6 @@ export function render2DScene(
         ctx.fillRect(gx + 16, gy + 26, 12, 8);
       }
     }
-
-    s.fireballs.forEach((fb) => {
-      const fx = Math.floor(fb.x - cameraX);
-      const fy = Math.floor(fb.y);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(fx - 8, fy - 8, 16, 16);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(fx - 4, fy - 4, 8, 8);
-    });
   }
 
   // 4. Checkpoint
@@ -373,7 +443,38 @@ export function render2DScene(
     }
   }
 
-  // 5b. 2D Terug-Portaal op kolom 104
+  // 5b. Danger Champignons Poort op kolom 85 (voor de eerste champignon)
+  if (s.poisonMushrooms.length > 0) {
+    const gx = Math.floor(85 * TILE - cameraX);
+    const gy = 13 * TILE;
+    if (gx >= -160 && gx <= logicalWidth + 160) {
+      // Geel/zwarte waarschuwingspaal
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(gx + 8, gy - 110, 14, 110);
+      ctx.fillStyle = '#facc15';
+      for (let sy = gy - 104; sy < gy; sy += 18) {
+        ctx.fillRect(gx + 8, sy, 14, 8);
+      }
+      // Groot poort-bord erboven: DANGER CHAMPIGNONS
+      const bw = 176;
+      const bh = 36;
+      const bx = gx + 15 - bw / 2;
+      const by = gy - 134;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(bx + 4, by + 4, bw - 8, 5);
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 12px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠ DANGER CHAMPIGNONS ⚠', gx + 15, by + 24);
+    }
+  }
+
+  // 5c. 2D Terug-Portaal op kolom 126
   if (s.return2DPortal) {
     const px = Math.floor(s.return2DPortal.col * TILE - cameraX);
     const py = Math.floor((s.return2DPortal.row - 2) * TILE);
@@ -486,6 +587,37 @@ export function render2DScene(
     }
   }
 
+  // 6b. Feestelijke Sinterklaas-cadeautjes als versiering langs het pad
+  const giftCols =
+    s.level === 1
+      ? [5, 19, 31, 57, 77, 127, 158, 170, 175]
+      : [4, 19, 33, 69, 77, 127, 159, 170, 180];
+  giftCols.forEach((gc, idx) => {
+    const gx = Math.floor(gc * TILE - cameraX);
+    if (gx < -40 || gx > logicalWidth + 40) return;
+    const gy = 13 * TILE;
+    const boxColors = ['#dc2626', '#2563eb', '#16a34a', '#9333ea'];
+    const ribbonColors = ['#fde047', '#ffffff', '#f472b6', '#fde047'];
+    const c1 = boxColors[idx % boxColors.length];
+    const r1 = ribbonColors[idx % ribbonColors.length];
+    const c2 = boxColors[(idx + 1) % boxColors.length];
+    const r2 = ribbonColors[(idx + 1) % ribbonColors.length];
+
+    // Groot cadeautje
+    ctx.fillStyle = c1;
+    ctx.fillRect(gx + 2, gy - 14, 15, 14);
+    ctx.fillStyle = r1;
+    ctx.fillRect(gx + 8, gy - 14, 3, 14);
+    ctx.fillRect(gx + 2, gy - 8, 15, 3);
+    ctx.fillRect(gx + 6, gy - 17, 7, 3);
+    // Klein tweede cadeautje ernaast
+    ctx.fillStyle = c2;
+    ctx.fillRect(gx + 19, gy - 10, 11, 10);
+    ctx.fillStyle = r2;
+    ctx.fillRect(gx + 23, gy - 10, 3, 10);
+    ctx.fillRect(gx + 19, gy - 6, 11, 2);
+  });
+
   // 7. Diamonds & Items
   s.diamonds.forEach((d) => {
     if (d.collected) return;
@@ -550,14 +682,28 @@ export function render2DScene(
     const bob = item.vy === 0 ? Math.sin(item.bobOffset) * 4 : 0;
     const ly = Math.floor(item.y + bob);
 
-    ctx.fillStyle = '#ca8a04';
-    ctx.fillRect(lx, ly, item.w, item.h);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(lx + 2, ly + 2, item.w - 4, item.h - 4);
-    ctx.fillStyle = '#7f1d1d';
-    ctx.font = '900 18px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(item.letter, lx + item.w / 2, ly + item.h - 6);
+    if (item.wrapped) {
+      // Letter verpakt als Sinterklaas-cadeautje!
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(lx, ly, item.w, item.h);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(lx + Math.floor(item.w / 2) - 2, ly, 4, item.h);
+      ctx.fillRect(lx, ly + Math.floor(item.h / 2) - 2, item.w, 4);
+      // Strikje bovenop
+      ctx.fillRect(lx + 4, ly - 5, 7, 5);
+      ctx.fillRect(lx + item.w - 11, ly - 5, 7, 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(lx + 9, ly + 9, 6, 6);
+    } else {
+      ctx.fillStyle = '#ca8a04';
+      ctx.fillRect(lx, ly, item.w, item.h);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(lx + 2, ly + 2, item.w - 4, item.h - 4);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.font = '900 18px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(item.letter, lx + item.w / 2, ly + item.h - 6);
+    }
   });
 
   // 8. Powerups
@@ -576,7 +722,7 @@ export function render2DScene(
     ctx.fillRect(px + 5, py + 7, 5, 5);
   });
 
-  // 8b. Giftige Paddestoelen (middenbaan zichtbaar in 2D)
+  // 8b. Giftige Champignons (geen tekst erboven; gewaarschuwd bij de Poort!)
   s.poisonMushrooms.forEach((m) => {
     if (m.lane !== 0) return;
     const mx = Math.floor(m.col * TILE - cameraX);
@@ -659,25 +805,67 @@ export function render2DScene(
         ctx.fillRect(px - 3, py - 3, p.w + 6, p.h + 6);
       }
 
+      if (s.finalBattle?.firePowerUnlocked) {
+        const firePulse = 0.25 + Math.sin(worldTime * 0.25) * 0.14;
+        ctx.fillStyle = `rgba(249, 115, 22, ${firePulse})`;
+        ctx.fillRect(px - 5, py - 5, p.w + 10, p.h + 10);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px - 3, py - 3, p.w + 6, p.h + 6);
+      }
+
       const swing = p.onGround ? Math.sin(p.walkFrame) * 3 : 3;
 
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fillRect(px + 5, py + 20 + swing, 6, 10 - swing);
-      ctx.fillRect(px + 13, py + 20 - swing, 6, 10 + swing);
+      // Golden Apple shield aura (preserves Tom's 8-bit look)
+      if (p.poweredUp) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+        ctx.fillRect(px - 2, py - 4, p.w + 4, p.h + 6);
+      }
 
-      ctx.fillStyle = p.poweredUp ? '#facc15' : '#dc2626';
+      // Olijfgroene cargobroek met zwarte kniestukken & donkere werkschoenen
+      ctx.fillStyle = '#504e37';
+      ctx.fillRect(px + 5, py + 20 + swing, 6, 8 - swing);
+      ctx.fillRect(px + 13, py + 20 - swing, 6, 8 + swing);
+      // Kniestukken
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(px + 5, py + 22 + swing * 0.6, 6, 3);
+      ctx.fillRect(px + 13, py + 22 - swing * 0.6, 6, 3);
+      // Rood/wit zaklabel op cargo-broek
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(px + (p.facing === 1 ? 6 : 16), py + 20, 2, 2);
+      // Donkere schoenen
+      ctx.fillStyle = '#27272a';
+      ctx.fillRect(px + 4, py + 27 + swing * 0.4, 7, 3);
+      ctx.fillRect(px + 13, py + 27 - swing * 0.4, 7, 3);
+
+      // Capuchonkraag achter hals
+      ctx.fillStyle = '#3c3a29';
+      ctx.fillRect(px + (p.facing === 1 ? 3 : 15), py + 8, 6, 5);
+
+      // Olijfgroene jas met zwarte rits & rood ritstrekkertje
+      ctx.fillStyle = '#5e5b41';
       ctx.fillRect(px + 4, py + 11, 16, 10);
+      ctx.fillStyle = '#474530';
+      ctx.fillRect(px + 4, py + 14, 16, 2);
+      ctx.fillStyle = p.poweredUp ? '#facc15' : '#18181b';
+      const zipX = p.facing === 1 ? px + 13 : px + 9;
+      ctx.fillRect(zipX, py + 11, 2, 10);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(zipX, py + 12, 2, 2);
 
-      ctx.fillStyle = p.poweredUp ? '#ca8a04' : '#2563eb';
-      ctx.fillRect(px + 6, py + 11, 3, 9);
-      ctx.fillRect(px + 15, py + 11, 3, 9);
+      // Mouwen (olijfgroen + rood manchet-accent + handen)
+      ctx.fillStyle = '#5e5b41';
+      ctx.fillRect(px + 1, py + 12 - swing * 0.5, 3, 6);
+      ctx.fillRect(px + 20, py + 12 + swing * 0.5, 3, 6);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(px + 1, py + 17 - swing * 0.5, 3, 1);
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(px + 1, py + 18 - swing * 0.5, 3, 2);
+      ctx.fillRect(px + 20, py + 18 + swing * 0.5, 3, 2);
 
-      ctx.fillStyle = '#f5cba7';
-      ctx.fillRect(px + 1, py + 12 - swing * 0.5, 3, 8);
-      ctx.fillRect(px + 20, py + 12 + swing * 0.5, 3, 8);
-
-      ctx.fillStyle = '#f5cba7';
-      ctx.fillRect(px + 5, py + 2, 14, 10);
+      // Hoofd (huidskleur)
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(px + 5, py + 3, 14, 9);
 
       if (p.pickaxeUses > 0) {
         const swingOffset =
@@ -703,20 +891,45 @@ export function render2DScene(
         }
       }
 
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(px + 4, py - 1, 16, 4);
+      // Bordeauxrode gebreide muts (beanie)
+      ctx.fillStyle = '#6f2939';
+      ctx.fillRect(px + 5, py - 3, 14, 5);
+      ctx.fillStyle = '#8b394c';
+      ctx.fillRect(px + 7, py - 2, 8, 2);
+      ctx.fillStyle = '#451822';
+      ctx.fillRect(px + 4, py + 1, 16, 3);
+
+      // Vriendelijke ogen & lichte montuur-bril (geen donkere boevenrand!)
       if (p.facing === 1) {
-        ctx.fillRect(px + 12, py + 1, 10, 2);
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(px + 14, py + 5, 2, 2);
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(px + 13, py + 8, 5, 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(px + 11, py + 6, 2, 2);
+        ctx.fillRect(px + 16, py + 6, 2, 2);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+        ctx.fillRect(px + 10, py + 5, 4, 4);
+        ctx.fillRect(px + 15, py + 5, 4, 4);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 10, py + 5, 4, 4);
+        ctx.strokeRect(px + 15, py + 5, 4, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(px + 14, py + 6, 1, 1);
+        ctx.fillStyle = '#9a5b38';
+        ctx.fillRect(px + 13, py + 9, 4, 1);
       } else {
-        ctx.fillRect(px + 2, py + 1, 10, 2);
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(px + 8, py + 5, 2, 2);
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(px + 6, py + 8, 5, 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(px + 6, py + 6, 2, 2);
+        ctx.fillRect(px + 11, py + 6, 2, 2);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+        ctx.fillRect(px + 5, py + 5, 4, 4);
+        ctx.fillRect(px + 10, py + 5, 4, 4);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 5, py + 5, 4, 4);
+        ctx.strokeRect(px + 10, py + 5, 4, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(px + 9, py + 6, 1, 1);
+        ctx.fillStyle = '#9a5b38';
+        ctx.fillRect(px + 7, py + 9, 4, 1);
       }
     }
   }
@@ -891,6 +1104,302 @@ export function render2DScene(
     }
   }
 
+  // 10c. Level 2 Eindstrijd: Gevangen Isa in Nether-kooi & Ghast Koning Boss
+  if (s.finalBattle && s.finalBattle.active && s.finalBattle.cutscenePhase !== 'done') {
+    const fb = s.finalBattle;
+    const ix = Math.floor(fb.isaX - cameraX);
+    const iy = Math.floor(fb.isaY);
+
+    if (ix >= -140 && ix <= logicalWidth + 140) {
+      const rescueHop =
+        fb.cutscenePhase === 'rescue'
+          ? -Math.abs(Math.sin(worldTime * 0.22)) * 6
+          : !fb.cageBroken
+            ? Math.sin(worldTime * 0.12) * 1.2
+            : 0;
+      const dy = Math.floor(iy + rescueHop);
+      const moodHappy = fb.defeated && fb.cageBroken;
+
+      // Romantisch roze-gouden lichthalo tijdens het samenzijn
+      if (fb.cutscenePhase === 'embrace') {
+        const px = Math.floor(s.player.x - cameraX);
+        const midX = (px + 12 + ix + 12) / 2;
+        const midY = dy + 14;
+        const pulse = 0.72 + Math.sin(worldTime * 0.1) * 0.14;
+        const embraceGlow = ctx.createRadialGradient(midX, midY, 8, midX, midY, 85);
+        embraceGlow.addColorStop(0, `rgba(251, 113, 133, ${(0.45 * pulse).toFixed(2)})`);
+        embraceGlow.addColorStop(0.55, `rgba(253, 224, 71, ${(0.22 * pulse).toFixed(2)})`);
+        embraceGlow.addColorStop(1, 'rgba(244, 114, 182, 0)');
+        ctx.fillStyle = embraceGlow;
+        ctx.fillRect(midX - 90, midY - 90, 180, 180);
+      }
+
+      // Lang donkerblond haar (achterkant)
+      ctx.fillStyle = '#9a6b2f';
+      ctx.fillRect(ix + 2, dy + 3, 20, 17);
+      ctx.fillStyle = '#b4833e';
+      ctx.fillRect(ix + 4, dy + 2, 16, 15);
+
+      // Schoentjes
+      ctx.fillStyle = '#9d174d';
+      ctx.fillRect(ix + 5, dy + 26, 5, 4);
+      ctx.fillRect(ix + 14, dy + 26, 5, 4);
+
+      // Roze prinsessenjurk
+      ctx.fillStyle = '#db2777';
+      ctx.fillRect(ix + 4, dy + 13, 16, 13);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(ix + 3, dy + 18, 18, 8);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(ix + 9, dy + 13, 6, 12);
+
+      // Armen (in embrace reikt Isa lief naar Tom)
+      const armUp =
+        fb.cutscenePhase === 'embrace'
+          ? 0
+          : -4 + Math.sin(worldTime * 0.25) * 2;
+      ctx.fillStyle = '#fde0c2';
+      if (fb.cutscenePhase === 'embrace') {
+        ctx.fillRect(ix - 2, dy + 14, 6, 4);
+        ctx.fillRect(ix + 20, dy + 14, 3, 7);
+      } else {
+        ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
+        ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
+      }
+
+      // Gezicht
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(ix + 5, dy + 3, 14, 10);
+
+      // Donkerblond haar bovenop & lokken aan zijkant
+      ctx.fillStyle = '#b4833e';
+      ctx.fillRect(ix + 4, dy + 1, 16, 4);
+      ctx.fillStyle = '#cfa15a';
+      ctx.fillRect(ix + 6, dy + 1, 12, 2);
+      ctx.fillStyle = '#9a6b2f';
+      ctx.fillRect(ix + 4, dy + 4, 3, 10);
+      ctx.fillRect(ix + 17, dy + 4, 3, 10);
+
+      // Klein gouden kroontje / tiara
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(ix + 8, dy - 2, 8, 3);
+      ctx.fillRect(ix + 8, dy - 4, 2, 2);
+      ctx.fillRect(ix + 11, dy - 4, 2, 2);
+      ctx.fillRect(ix + 14, dy - 4, 2, 2);
+
+      // Ogen & mond (kijkt links naar Tom)
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(ix + 7, dy + 6, 2, 2);
+      ctx.fillRect(ix + 12, dy + 6, 2, 2);
+      ctx.fillStyle = moodHappy ? '#be185d' : '#7f1d1d';
+      ctx.fillRect(ix + 9, dy + 9, moodHappy ? 5 : 4, moodHappy ? 2 : 3);
+
+      // Gloeiende Paarse Nether-Kooi om Isa heen zolang baas niet verslagen is
+      if (!fb.cageBroken) {
+        const cageX = ix - 8;
+        const cageY = iy - 10;
+        const cageW = 40;
+        const cageH = 44;
+        const cagePulse = 0.25 + Math.sin(worldTime * 0.16) * 0.14;
+
+        ctx.fillStyle = `rgba(147, 51, 234, ${cagePulse})`;
+        ctx.fillRect(cageX, cageY, cageW, cageH);
+
+        // Obsidian tralies
+        ctx.fillStyle = '#3b0764';
+        ctx.fillRect(cageX + 5, cageY, 3, cageH);
+        ctx.fillRect(cageX + 18, cageY, 3, cageH);
+        ctx.fillRect(cageX + 31, cageY, 3, cageH);
+
+        // Energie-kooi rand
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cageX, cageY, cageW, cageH);
+        ctx.fillStyle = '#d8b4fe';
+        ctx.fillRect(cageX, cageY, cageW, 4);
+      }
+
+      // Naamplaatje "Isa"
+      const badgeW = 38;
+      const badgeH = 16;
+      const badgeX = ix + 12 - badgeW / 2;
+      const badgeY = (fb.cageBroken ? dy : iy - 10) - 22;
+      ctx.fillStyle = 'rgba(17, 24, 39, 0.92)';
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Isa', ix + 12, badgeY + 12);
+
+      // Grote kloppende hartjes tussen Tom & Isa tijdens embrace
+      if (fb.cutscenePhase === 'embrace') {
+        const px = Math.floor(s.player.x - cameraX);
+        const hx = Math.floor((px + 12 + ix + 12) / 2);
+        const hy = Math.floor(dy - 36 - Math.abs(Math.sin(worldTime * 0.12)) * 5);
+        const heartScale = 1 + Math.sin(worldTime * 0.16) * 0.12;
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.scale(heartScale, heartScale);
+        ctx.font = '900 24px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillText('♥', 1.5, 1.5);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillText('♥', 0, 0);
+        ctx.restore();
+      }
+
+      // Tekstballon Isa (rechtsboven Isa)
+      if (fb.speechText) {
+        ctx.font = 'bold 12px "Courier New", monospace';
+        const textW = Math.max(125, ctx.measureText(fb.speechText).width + 20);
+        const bx = Math.min(
+          logicalWidth - textW - 10,
+          Math.max(10, ix + 16 - textW / 2),
+        );
+        const by = badgeY - 30;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx, by, textW, 24);
+        ctx.strokeStyle = fb.cageBroken ? '#ec4899' : '#a855f7';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx, by, textW, 24);
+        ctx.fillStyle = fb.cageBroken ? '#831843' : '#581c87';
+        ctx.textAlign = 'center';
+        ctx.fillText(fb.speechText, bx + textW / 2, by + 16);
+      }
+
+      // Tekstballon Tom (linksboven Tom tijdens redding & hereniging)
+      if (fb.tomSpeechText) {
+        const px = Math.floor(s.player.x - cameraX);
+        ctx.font = 'bold 12px "Courier New", monospace';
+        const textW = Math.max(115, ctx.measureText(fb.tomSpeechText).width + 20);
+        const bx = Math.min(
+          logicalWidth - textW - 10,
+          Math.max(10, px - textW / 2),
+        );
+        const by = Math.floor(s.player.y) - 56;
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(bx, by, textW, 24);
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx, by, textW, 24);
+        ctx.fillStyle = '#713f12';
+        ctx.textAlign = 'center';
+        ctx.fillText(fb.tomSpeechText, bx + textW / 2, by + 16);
+      }
+
+      // Romantische cinema-titel in de avondhemel tijdens het slotbeeld
+      if (fb.cutscenePhase === 'embrace' && fb.cutsceneTimer >= 120) {
+        const bannerAlpha = Math.min(1, (fb.cutsceneTimer - 120) / 35);
+        ctx.save();
+        ctx.globalAlpha = bannerAlpha;
+        const bw = Math.min(logicalWidth - 40, 440);
+        const bx = (logicalWidth - bw) / 2;
+        const by = 82;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.fillRect(bx, by, bw, 56);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(bx, by, bw, 56);
+        ctx.textAlign = 'center';
+        ctx.font = '900 17px "Courier New", monospace';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('✨ TOM & ISA — VOOR ALTIJD SAMEN ✨', logicalWidth / 2, by + 25);
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillText('♥ EEN HELDHAFTIGE OVERWINNING ♥', logicalWidth / 2, by + 44);
+        ctx.restore();
+      }
+    }
+
+    // Gekroonde Ghast Koning eindbaas!
+    if (fb.started && !fb.defeated) {
+      const gx = Math.floor(fb.bossX - cameraX);
+      const gy = Math.floor(fb.bossY);
+      const gw = fb.bossW;
+      const gh = fb.bossH;
+
+      if (gx >= -120 && gx <= logicalWidth + 120) {
+        const hitWhite = fb.hitFlash > 0 && Math.floor(fb.hitFlash / 2) % 2 === 0;
+
+        // Rode baas-aura
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
+        ctx.fillRect(gx - 6, gy - 6, gw + 12, gh + 12);
+
+        // 5 zwiepende tentakels
+        ctx.fillStyle = hitWhite ? '#fef08a' : '#e2e8f0';
+        for (let t = 0; t < 5; t++) {
+          const sway = Math.sin(worldTime * 0.18 + t * 1.1) * 4;
+          ctx.fillRect(gx + 6 + t * 13, gy + gh - 2, 7, 18 + sway);
+        }
+
+        // Ghast Koning lijf
+        ctx.fillStyle = hitWhite ? '#fecaca' : '#f8fafc';
+        ctx.fillRect(gx, gy, gw, gh);
+        ctx.strokeStyle = hitWhite ? '#ef4444' : '#94a3b8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(gx, gy, gw, gh);
+
+        // Schaduwblokjes
+        ctx.fillStyle = hitWhite ? '#fca5a5' : '#e2e8f0';
+        ctx.fillRect(gx + 6, gy + 6, 12, 10);
+        ctx.fillRect(gx + gw - 18, gy + 8, 12, 8);
+
+        // Gouden & Rode Nether-Kroon bovenop
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(gx + 14, gy - 10, gw - 28, 10);
+        ctx.fillRect(gx + 14, gy - 18, 7, 8);
+        ctx.fillRect(gx + gw / 2 - 4, gy - 20, 8, 10);
+        ctx.fillRect(gx + gw - 21, gy - 18, 7, 8);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(gx + gw / 2 - 3, gy - 8, 6, 6);
+
+        // Boze rode ogen & vurige mond
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(gx + 12, gy + 22, 14, 8);
+        ctx.fillRect(gx + gw - 26, gy + 22, 14, 8);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(gx + 16, gy + 24, 5, 4);
+        ctx.fillRect(gx + gw - 21, gy + 24, 5, 4);
+
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(gx + gw / 2 - 11, gy + 40, 22, 14);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(gx + gw / 2 - 7, gy + 44, 14, 7);
+
+        // Baas label
+        ctx.font = '900 11px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('👑 GHAST KONING', gx + gw / 2, gy - 26);
+      }
+    }
+  }
+
+  // 10d. Fireballs (rendered above castle door & characters)
+  s.fireballs.forEach((fb) => {
+    const fx = Math.floor(fb.x - cameraX);
+    const fy = Math.floor(fb.y);
+    if (fb.fromPlayer) {
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.45)';
+      ctx.fillRect(fx - 11, fy - 11, 22, 22);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(fx - 8, fy - 8, 16, 16);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(fx - 5, fy - 5, 10, 10);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(fx - 2, fy - 2, 4, 4);
+    } else {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(fx - 8, fy - 8, 16, 16);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(fx - 4, fy - 4, 8, 8);
+    }
+  });
+
   // 11. Particles, Floating Texts & Confetti
   s.particles.forEach((p) => {
     ctx.fillStyle = p.color;
@@ -912,6 +1421,26 @@ export function render2DScene(
     ctx.fillStyle = c.color;
     ctx.fillRect(Math.floor(c.x), Math.floor(c.y), c.size, c.size);
   });
+
+  // Cinema 2.39:1 letterbox balken tijdens eindscènes
+  const cinemaLevel2 = s.finalBattle ? s.finalBattle.cinemaBars : 0;
+  const cinemaLevel1 =
+    s.isaCutscene &&
+    s.isaCutscene.active &&
+    s.isaCutscene.phase !== 'waiting' &&
+    s.isaCutscene.phase !== 'done'
+      ? Math.min(0.65, 0.35 + s.isaCutscene.skyDarken * 0.3)
+      : 0;
+  const barRatio = Math.max(cinemaLevel2, cinemaLevel1);
+  if (barRatio > 0) {
+    const barH = Math.round(48 * barRatio);
+    ctx.fillStyle = '#050508';
+    ctx.fillRect(0, 0, logicalWidth, barH);
+    ctx.fillRect(0, logicalHeight - barH, logicalWidth, barH);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.4)';
+    ctx.fillRect(0, barH, logicalWidth, 1);
+    ctx.fillRect(0, logicalHeight - barH - 1, logicalWidth, 1);
+  }
 
   ctx.restore();
 }

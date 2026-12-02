@@ -13,6 +13,7 @@ export const CASTLE_DOOR_COL = 178.5;
 
 export enum GAME_STATE {
   START = 'START',
+  INTRO = 'INTRO',
   PLAYING = 'PLAYING',
   VICTORY_SLIDE = 'VICTORY_SLIDE',
   ENTER_DOOR = 'ENTER_DOOR',
@@ -61,6 +62,7 @@ export interface LetterItem {
   vy: number;
   collected: boolean;
   bobOffset: number;
+  wrapped?: boolean;
 }
 
 export interface PowerupItem {
@@ -98,6 +100,7 @@ export interface FireballEntity {
   vy: number;
   r: number;
   life: number;
+  fromPlayer?: boolean;
 }
 
 export interface ParticleEntity {
@@ -127,6 +130,9 @@ export interface BlockBounce {
 }
 
 export interface RedstoneSystem {
+  id: string;
+  kind: 'bridge_and_door' | 'castle_gate';
+  label: string;
   leverCol: number;
   leverRow: number;
   activated: boolean;
@@ -222,6 +228,65 @@ export interface IsaCutscene {
   portalOpen: number;
 }
 
+export interface FinalBattleState {
+  active: boolean;
+  started: boolean;
+  defeated: boolean;
+  bossX: number;
+  bossY: number;
+  bossBaseY: number;
+  bossW: number;
+  bossH: number;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
+  shootTimer: number;
+  phaseAngle: number;
+  isaX: number;
+  isaY: number;
+  cageBroken: boolean;
+  firePowerUnlocked: boolean;
+  fireCooldown: number;
+  skyHeroGlow: number;
+  sunsetAlpha: number;
+  cinemaBars: number;
+  cutscenePhase: 'none' | 'boss_explode' | 'rescue' | 'embrace' | 'done';
+  cutsceneTimer: number;
+  speechText: string | null;
+  tomSpeechText: string | null;
+}
+
+export type IntroObstacleKind =
+  | 'boomstam'
+  | 'sinterklaas'
+  | 'cadeautjes'
+  | 'mc_creeper'
+  | 'mc_enderman'
+  | 'mario_hero'
+  | 'mario_goomba'
+  | 'zelda_link'
+  | 'zelda_triforce';
+
+export interface IntroObstacle {
+  id: number;
+  kind: IntroObstacleKind;
+  x: number;
+  label: string;
+  bobOffset: number;
+}
+
+export interface IntroState {
+  distance: number;
+  targetDistance: number;
+  speed: number;
+  wheelAngle: number;
+  pedalAngle: number;
+  arriving: boolean;
+  arriveTimer: number;
+  obstacles: IntroObstacle[];
+  windLines: Array<{ x: number; y: number; len: number }>;
+}
+
 export interface HudSnapshot {
   state: GAME_STATE;
   level: number;
@@ -240,4 +305,15 @@ export interface HudSnapshot {
   pointerLocked: boolean;
   missingLettersWarning: LetterKey[];
   gameoverReason: string;
+  fireballUnlocked: boolean;
+  cinemaMode: boolean;
+  bossBattle: {
+    active: boolean;
+    hp: number;
+    maxHp: number;
+    defeated: boolean;
+  } | null;
+  introMeters: number;
+  introTargetMeters: number;
+  introSpeedKmh: number;
 }

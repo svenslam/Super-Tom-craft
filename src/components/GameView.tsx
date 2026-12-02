@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { buildLevelData } from '../game/levels';
+import { renderIntroScene } from '../game/introRenderer';
 import { get3DButtonScreenRect, render2DScene } from '../game/renderer2d';
 import { SoundFX } from '../game/sound';
 import { ThreeWorldRenderer } from '../game/threeWorld';
@@ -11,11 +12,14 @@ import {
   DiamondItem,
   EnemyEntity,
   FLAG_GOAL_COL,
+  FinalBattleState,
   FireballEntity,
   FloatingTextEntity,
   GAME_STATE,
   GhastBoss,
   HudSnapshot,
+  IntroObstacleKind,
+  IntroState,
   IsaCutscene,
   LEVEL_COLS,
   LEVEL_ROWS,
@@ -60,6 +64,12 @@ export const GameView: React.FC = () => {
     missingLettersWarning: [],
     gameoverReason:
       'Geen zorgen Tom! Probeer het gewoon nog een keer, je bent er bijna!',
+    fireballUnlocked: false,
+    bossBattle: null,
+    cinemaMode: false,
+    introMeters: 0,
+    introTargetMeters: 850,
+    introSpeedKmh: 0,
   });
 
   const [muted, setMuted] = useState(false);
@@ -74,11 +84,14 @@ export const GameView: React.FC = () => {
 
   const actionsRef = useRef<{
     startNewGame: () => void;
+    skipIntro: () => void;
+    pedalTap: () => void;
     retryLevel: () => void;
     nextLevel: () => void;
     toggleMute: () => void;
     toggle3DMode: (forceValue?: boolean) => void;
     usePickaxeOrInteract: () => void;
+    shootFireball: () => void;
     setKey: (k: 'left' | 'right' | 'up' | 'down' | 'jump', v: boolean) => void;
   } | null>(null);
 
@@ -158,12 +171,47 @@ export const GameView: React.FC = () => {
       rot: number;
     }> = [];
 
-    let redstoneSystem: RedstoneSystem | null = null;
+    let redstoneSystems: RedstoneSystem[] = [];
     let secretPipeSystem: SecretPipeSystem | null = null;
     let ghastBoss: GhastBoss | null = null;
     let threeDButton: ThreeDButton | null = null;
     let return2DPortal: Return2DPortal | null = null;
     let isaCutscene: IsaCutscene | null = null;
+    let finalBattle: FinalBattleState | null = null;
+
+    const INTRO_SCHEDULE: Array<{
+      meter: number;
+      kind: IntroObstacleKind;
+      label: string;
+    }> = [
+      { meter: 20, kind: 'boomstam', label: 'BOOMSTAM' },
+      { meter: 95, kind: 'sinterklaas', label: 'SINTERKLAAS' },
+      { meter: 175, kind: 'mc_creeper', label: 'MINECRAFT CREEPER' },
+      { meter: 255, kind: 'cadeautjes', label: 'CADEAUTJES 🎁' },
+      { meter: 335, kind: 'mario_hero', label: 'SUPER MARIO' },
+      { meter: 420, kind: 'zelda_link', label: 'ZELDA • LINK' },
+      { meter: 505, kind: 'boomstam', label: 'BOOMSTAM' },
+      { meter: 590, kind: 'mc_enderman', label: 'ENDERMAN' },
+      { meter: 675, kind: 'mario_goomba', label: 'MARIO GOOMBA' },
+      { meter: 755, kind: 'zelda_triforce', label: 'ZELDA • TRIFORCE' },
+    ];
+    let introScheduleIdx = 0;
+    let nextIntroObstacleId = 1;
+    const introState: IntroState = {
+      distance: 0,
+      targetDistance: 850,
+      speed: 0,
+      wheelAngle: 0,
+      pedalAngle: 0,
+      arriving: false,
+      arriveTimer: 0,
+      obstacles: [],
+      windLines: Array.from({ length: 10 }, (_, idx) => ({
+        x: (idx * 95) % 854,
+        y: 260 + ((idx * 37) % 120),
+        len: 18 + (idx % 4) * 10,
+      })),
+    };
 
     const checkpoint = {
       x: 78 * TILE,
@@ -260,6 +308,30 @@ export const GameView: React.FC = () => {
             ? getMissingLettersList()
             : [],
         gameoverReason,
+        fireballUnlocked: Boolean(
+          finalBattle?.firePowerUnlocked && !finalBattle.defeated,
+        ),
+        bossBattle: finalBattle
+          ? {
+              active: finalBattle.started,
+              hp: finalBattle.hp,
+              maxHp: finalBattle.maxHp,
+              defeated: finalBattle.defeated,
+            }
+          : null,
+        cinemaMode: Boolean(
+          state === GAME_STATE.VICTORY_SLIDE &&
+            currentLevel === 2 &&
+            finalBattle &&
+            finalBattle.cutscenePhase !== 'none' &&
+            finalBattle.cutscenePhase !== 'done',
+        ),
+        introMeters: Math.min(
+          introState.targetDistance,
+          Math.floor(introState.distance),
+        ),
+        introTargetMeters: introState.targetDistance,
+        introSpeedKmh: Math.round(introState.speed * 4.2),
       });
     };
 
@@ -274,7 +346,7 @@ export const GameView: React.FC = () => {
       pickaxeItems = built.pickaxeItems;
       enemies = built.enemies;
       poisonMushrooms = built.poisonMushrooms;
-      redstoneSystem = built.redstoneSystem;
+      redstoneSystems = built.redstoneSystems;
       secretPipeSystem = built.secretPipeSystem;
       ghastBoss = built.ghastBoss;
       threeDButton = built.threeDButton;
@@ -289,6 +361,8 @@ export const GameView: React.FC = () => {
       blockBounces = [];
       screenShake = 0;
 
+      checkpoint.x = 78 * TILE;
+      checkpoint.y = 11 * TILE;
       checkpoint.activated = false;
       flagGoal.reached = false;
       flagGoal.warningTimer = 0;
@@ -312,8 +386,36 @@ export const GameView: React.FC = () => {
           skyDarken: 0,
           portalOpen: 0,
         };
+        finalBattle = null;
       } else {
         isaCutscene = null;
+        finalBattle = {
+          active: true,
+          started: false,
+          defeated: false,
+          bossX: 176.5 * TILE,
+          bossY: 5.0 * TILE,
+          bossBaseY: 5.0 * TILE,
+          bossW: 68,
+          bossH: 68,
+          hp: 5,
+          maxHp: 5,
+          hitFlash: 0,
+          shootTimer: 70,
+          phaseAngle: 0,
+          isaX: (CASTLE_DOOR_COL + 0.5) * TILE,
+          isaY: 13 * TILE - 30,
+          cageBroken: false,
+          firePowerUnlocked: false,
+          fireCooldown: 0,
+          skyHeroGlow: 0,
+          sunsetAlpha: 0,
+          cinemaBars: 0,
+          cutscenePhase: 'none',
+          cutsceneTimer: 0,
+          speechText: 'TOM! HELP ME!!',
+          tomSpeechText: null,
+        };
       }
     };
 
@@ -401,8 +503,32 @@ export const GameView: React.FC = () => {
       syncHud();
     };
 
+    const startIntro = () => {
+      sfx.unlock();
+      is3DMode = false;
+      is3DUnlocked = false;
+      introScheduleIdx = 0;
+      introState.distance = 0;
+      introState.speed = 1.6;
+      introState.wheelAngle = 0;
+      introState.pedalAngle = 0;
+      introState.arriving = false;
+      introState.arriveTimer = 0;
+      introState.obstacles = [];
+      state = GAME_STATE.INTRO;
+      sfx.bikeBell();
+      syncHud();
+    };
+
+    const pedalTap = () => {
+      if (state !== GAME_STATE.INTRO || introState.arriving) return;
+      introState.speed = Math.min(13.5, introState.speed + 2.35);
+      sfx.pedalTick(introState.speed / 13.5);
+      syncHud();
+    };
+
     const startNewGame = () => {
-      startLevel(1, false);
+      startIntro();
     };
 
     const isSolidTile = (col: number, row: number) => {
@@ -578,8 +704,66 @@ export const GameView: React.FC = () => {
       }
     };
 
+    const shootHeroFireball = () => {
+      if (
+        state !== GAME_STATE.PLAYING ||
+        is3DMode ||
+        currentLevel !== 2 ||
+        !finalBattle?.firePowerUnlocked ||
+        finalBattle.defeated ||
+        finalBattle.fireCooldown > 0
+      ) {
+        return;
+      }
+
+      finalBattle.fireCooldown = 18;
+      player.swingTimer = 10;
+      sfx.playerFireball();
+
+      const startX = player.x + player.w / 2 + player.facing * 12;
+      const startY = player.y + 12;
+      let vx = player.facing * 8.4;
+      let vy = -2.2;
+
+      if (finalBattle.started && !finalBattle.defeated) {
+        const bossCx = finalBattle.bossX + finalBattle.bossW / 2;
+        const bossCy = finalBattle.bossY + finalBattle.bossH / 2;
+        const dx = bossCx - startX;
+        const dy = bossCy - startY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10 && Math.sign(dx) === player.facing) {
+          const speed = 8.6;
+          vx = (dx / dist) * speed;
+          vy = (dy / dist) * speed;
+        }
+      }
+
+      fireballs.push({
+        id: nextFireballId++,
+        x: startX,
+        y: startY,
+        z: 0,
+        vx,
+        vy,
+        r: 9,
+        life: 110,
+        fromPlayer: true,
+      });
+
+      spawnParticles(startX, startY, '#fde047', 6);
+    };
+
     const usePickaxeOrInteract = () => {
       if (state !== GAME_STATE.PLAYING) return;
+      if (
+        !is3DMode &&
+        currentLevel === 2 &&
+        finalBattle?.firePowerUnlocked &&
+        !finalBattle.defeated
+      ) {
+        shootHeroFireball();
+        return;
+      }
       player.swingTimer = 14;
 
       if (is3DMode) {
@@ -801,6 +985,76 @@ export const GameView: React.FC = () => {
         transitionAlpha = Math.min(1, transitionAlpha + 0.025);
       }
 
+      if (state === GAME_STATE.INTRO) {
+        if (!introState.arriving) {
+          if (keys.left || keys.right || keys.up || keys.down) {
+            if (introState.speed < 1.35) {
+              introState.speed = Math.min(1.35, introState.speed + 0.14);
+            }
+          }
+          introState.speed *= 0.968;
+          if (introState.speed < 0.04) introState.speed = 0;
+
+          introState.distance += introState.speed * 0.24;
+          introState.wheelAngle += introState.speed * 0.18;
+          introState.pedalAngle += introState.speed * 0.14;
+
+          introState.windLines.forEach((wl) => {
+            wl.x -= introState.speed * 3.8 + 2;
+            if (wl.x < -60) {
+              wl.x = logicalWidth + Math.random() * 80;
+              wl.y = BASE_HEIGHT - 170 + Math.random() * 110;
+            }
+          });
+
+          while (
+            introScheduleIdx < INTRO_SCHEDULE.length &&
+            introState.distance >= INTRO_SCHEDULE[introScheduleIdx].meter
+          ) {
+            const item = INTRO_SCHEDULE[introScheduleIdx++];
+            introState.obstacles.push({
+              id: nextIntroObstacleId++,
+              kind: item.kind,
+              x: logicalWidth + 70,
+              label: item.label,
+              bobOffset: nextIntroObstacleId * 0.7,
+            });
+          }
+
+          const obScroll =
+            introState.speed > 0
+              ? Math.min(3.8, Math.max(0.9, introState.speed * 0.58))
+              : 0;
+          introState.obstacles.forEach((ob) => {
+            ob.x -= obScroll;
+          });
+          introState.obstacles = introState.obstacles.filter((ob) => ob.x > -120);
+
+          if (introState.distance >= introState.targetDistance) {
+            introState.distance = introState.targetDistance;
+            introState.arriving = true;
+            introState.arriveTimer = 0;
+            sfx.arriveBejo();
+            sfx.bikeBell();
+            syncHud();
+          } else if (worldTime % 6 === 0) {
+            syncHud();
+          }
+        } else {
+          introState.arriveTimer++;
+          introState.speed *= 0.92;
+          introState.wheelAngle += introState.speed * 0.15;
+          introState.pedalAngle += introState.speed * 0.1;
+          introState.obstacles.forEach((ob) => {
+            ob.x -= Math.min(3.8, introState.speed * 0.58);
+          });
+          if (introState.arriveTimer >= 110) {
+            startLevel(1, false);
+          }
+        }
+        return;
+      }
+
       blockBounces.forEach((b) => {
         b.offsetY += 1.5;
       });
@@ -821,7 +1075,201 @@ export const GameView: React.FC = () => {
       });
       floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
 
+      const defeatFinalBoss = () => {
+        if (!finalBattle || finalBattle.defeated) return;
+        finalBattle.hp = 0;
+        finalBattle.defeated = true;
+        finalBattle.cutscenePhase = 'boss_explode';
+        finalBattle.cutsceneTimer = 0;
+        finalBattle.speechText = 'JAAA TOM!!';
+        fireballs = [];
+        score += 1500;
+        sfx.megaExplosion();
+        screenShake = 24;
+        const bx = finalBattle.bossX + finalBattle.bossW / 2;
+        const by = finalBattle.bossY + finalBattle.bossH / 2;
+        spawnParticles(bx, by, '#f97316', 36);
+        spawnParticles(bx, by, '#fde047', 30);
+        spawnParticles(bx, by, '#ffffff', 22);
+        addFloatingText(
+          bx,
+          finalBattle.bossY - 16,
+          '💥 GHAST KONING VERSLAGEN! +1500',
+          '#fde047',
+        );
+
+        const colors = [
+          '#ef4444',
+          '#facc15',
+          '#38bdf8',
+          '#4ade80',
+          '#ffffff',
+          '#f472b6',
+        ];
+        for (let i = 0; i < 120; i++) {
+          confetti.push({
+            x: Math.random() * logicalWidth,
+            y: -20 - Math.random() * 250,
+            vx: (Math.random() - 0.5) * 3,
+            vy: 2 + Math.random() * 3.5,
+            size: 5 + Math.random() * 6,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            rot: Math.random() * Math.PI * 2,
+          });
+        }
+        player.vx = 0;
+        player.vy = 0;
+        state = GAME_STATE.VICTORY_SLIDE;
+        syncHud();
+      };
+
       if (state === GAME_STATE.VICTORY_SLIDE) {
+        if (
+          currentLevel === 2 &&
+          finalBattle &&
+          finalBattle.cutscenePhase !== 'none'
+        ) {
+          finalBattle.cutsceneTimer++;
+          finalBattle.cinemaBars = Math.min(1, finalBattle.cinemaBars + 0.038);
+          cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.06;
+
+          confetti.forEach((c) => {
+            c.x += c.vx + Math.sin(worldTime * 0.04 + c.rot) * 0.6;
+            c.y += c.vy * 0.72;
+            if (c.y > logicalHeight + 10) c.y = -10;
+          });
+
+          // Zorg dat Tom netjes op de arena-grond landt
+          const groundY = 13 * TILE - player.h;
+          if (player.y < groundY) {
+            player.vy = Math.min(player.vy + 0.48, 10);
+            player.y = Math.min(groundY, player.y + player.vy);
+          } else {
+            player.y = groundY;
+            player.vy = 0;
+          }
+
+          if (finalBattle.cutscenePhase === 'boss_explode') {
+            if (finalBattle.cutsceneTimer % 8 === 0) {
+              const bx =
+                finalBattle.bossX + Math.random() * finalBattle.bossW;
+              const by =
+                finalBattle.bossY + Math.random() * finalBattle.bossH;
+              spawnParticles(bx, by, '#f97316', 10);
+              spawnParticles(bx, by, '#fde047', 8);
+            }
+            if (finalBattle.cutsceneTimer === 45) {
+              finalBattle.cageBroken = true;
+              sfx.cageShatter();
+              screenShake = 12;
+              spawnParticles(
+                finalBattle.isaX + 12,
+                finalBattle.isaY + 15,
+                '#a855f7',
+                28,
+              );
+              spawnParticles(
+                finalBattle.isaX + 12,
+                finalBattle.isaY + 15,
+                '#fde047',
+                20,
+              );
+              finalBattle.speechText = 'DE KOOI IS STUK! ♥';
+            }
+            if (finalBattle.cutsceneTimer >= 82) {
+              finalBattle.cutscenePhase = 'rescue';
+              finalBattle.cutsceneTimer = 0;
+              finalBattle.speechText =
+                'MIJN HELD TOM! JE HEBT ME BEVRIJD! ♥';
+              finalBattle.tomSpeechText = 'IK KOM ERAAN, ISA!';
+              player.facing = 1;
+              sfx.heroicRomanticFinale();
+            }
+          } else if (finalBattle.cutscenePhase === 'rescue') {
+            finalBattle.skyHeroGlow = Math.min(
+              1,
+              finalBattle.skyHeroGlow + 0.015,
+            );
+            finalBattle.sunsetAlpha = Math.min(
+              1,
+              finalBattle.sunsetAlpha + 0.014,
+            );
+            const stopX = finalBattle.isaX - 20;
+            if (player.x < stopX) {
+              player.walkFrame += 0.18;
+              player.x = Math.min(stopX, player.x + 2.0);
+            } else {
+              player.walkFrame = 0;
+            }
+            if (finalBattle.cutsceneTimer % 20 === 8) {
+              addFloatingText(
+                finalBattle.isaX + 6,
+                finalBattle.isaY - 12,
+                '♥',
+                '#f472b6',
+              );
+            }
+            if (finalBattle.cutsceneTimer >= 120 && player.x >= stopX - 1) {
+              finalBattle.cutscenePhase = 'embrace';
+              finalBattle.cutsceneTimer = 0;
+              finalBattle.speechText = 'MIJN HELD! IK HOU VAN JOU! ♥';
+              finalBattle.tomSpeechText = 'VOOR JOU ALLES, ISA! ♥';
+              player.facing = 1;
+              player.walkFrame = 0;
+              spawnParticles(
+                finalBattle.isaX,
+                finalBattle.isaY + 10,
+                '#fb7185',
+                24,
+              );
+              spawnParticles(
+                finalBattle.isaX,
+                finalBattle.isaY + 10,
+                '#fde047',
+                18,
+              );
+            }
+          } else if (finalBattle.cutscenePhase === 'embrace') {
+            finalBattle.sunsetAlpha = 1;
+            finalBattle.cinemaBars = 1;
+            if (finalBattle.cutsceneTimer === 130) {
+              finalBattle.speechText = null;
+              finalBattle.tomSpeechText = null;
+            }
+            if (finalBattle.cutsceneTimer % 28 === 10) {
+              const midX = (player.x + finalBattle.isaX) / 2 + 10;
+              addFloatingText(
+                midX + (Math.random() - 0.5) * 26,
+                finalBattle.isaY - 14,
+                '♥',
+                finalBattle.cutsceneTimer % 56 === 10 ? '#fde047' : '#f472b6',
+              );
+            }
+            if (finalBattle.cutsceneTimer % 36 === 16) {
+              const fwColors = ['#fde047', '#f472b6', '#38bdf8', '#fb7185'];
+              const fx =
+                cameraX + 140 + Math.random() * Math.max(200, logicalWidth - 280);
+              const fy = 88 + Math.random() * 110;
+              const col =
+                fwColors[Math.floor(Math.random() * fwColors.length)];
+              spawnParticles(fx, fy, col, 22);
+              spawnParticles(fx, fy, '#ffffff', 10);
+            }
+            if (finalBattle.cutsceneTimer >= 310) {
+              finalBattle.cutscenePhase = 'done';
+              sfx.portalEnter();
+              spawnParticles(
+                finalBattle.isaX + 12,
+                finalBattle.isaY + 12,
+                '#fde047',
+                26,
+              );
+              state = GAME_STATE.VICTORY;
+              syncHud();
+            }
+          }
+          return;
+        }
         const slideSpeed = currentLevel === 1 ? 2.2 : 3.5;
         if (flagGoal.flagY < flagGoal.bottomY - 36) {
           flagGoal.flagY += slideSpeed;
@@ -1144,6 +1592,22 @@ export const GameView: React.FC = () => {
         player.vx = 0;
       }
 
+      if (
+        currentLevel === 2 &&
+        finalBattle?.started &&
+        !finalBattle.defeated
+      ) {
+        const arenaMinX = 167.5 * TILE;
+        const arenaMaxX = (LEVEL_COLS - 2) * TILE - player.w;
+        if (player.x < arenaMinX) {
+          player.x = arenaMinX;
+          player.vx = 0;
+        } else if (player.x > arenaMaxX) {
+          player.x = arenaMaxX;
+          player.vx = 0;
+        }
+      }
+
       // Corridor Z clamp in 3D mode (stays cleanly inside the 3-block playable path)
       if (is3DMode) {
         player.z += player.vz;
@@ -1186,6 +1650,14 @@ export const GameView: React.FC = () => {
                   ? 'DRUK OP [E] / [HAK] ⛏️!'
                   : 'PICKAXE NODIG ⛏️!',
                 '#38bdf8',
+              );
+            } else if (grid[r][rightCol] === 15 && flagGoal.warningTimer <= 0) {
+              flagGoal.warningTimer = 90;
+              addFloatingText(
+                rightCol * TILE - 20,
+                player.y - 18,
+                '⚡ HAAL EERST DE REDSTONE HENDEL OVER!',
+                '#fde047',
               );
             }
             player.x = rightCol * TILE - player.w;
@@ -1279,6 +1751,33 @@ export const GameView: React.FC = () => {
         );
       }
 
+      // --- LEVEL 2 EINDSTRIJD TRIGGER (OM ISA TE BEVRIJDEN!) ---
+      if (
+        currentLevel === 2 &&
+        finalBattle &&
+        !finalBattle.started &&
+        allLettersCollected() &&
+        player.x >= 168 * TILE
+      ) {
+        finalBattle.started = true;
+        finalBattle.firePowerUnlocked = true;
+        finalBattle.speechText = 'PAS OP TOM! SCHIET VUURBALLEN!';
+        checkpoint.x = 168 * TILE;
+        checkpoint.y = 11 * TILE;
+        checkpoint.activated = true;
+        sfx.bossBattleStart();
+        screenShake = 14;
+        spawnParticles(player.x + 12, player.y + 15, '#f97316', 22);
+        spawnParticles(player.x + 12, player.y + 15, '#fde047', 16);
+        addFloatingText(
+          player.x + 12,
+          player.y - 26,
+          '⚔️ EINDSTRIJD! VUURKRACHT 🔥!',
+          '#fde047',
+        );
+        syncHud();
+      }
+
       // --- 3D BUTTON PEDESTAL HALFWAY THROUGH LEVEL 1 & LEVEL 2 ---
       if (threeDButton && button3DCooldown <= 0) {
         const bx = threeDButton.col * TILE;
@@ -1321,37 +1820,34 @@ export const GameView: React.FC = () => {
         syncHud();
       }
 
-      // --- LEVEL 2: REDSTONE ---
-      if (redstoneSystem && !redstoneSystem.activated) {
-        const leverX = redstoneSystem.leverCol * TILE;
-        const leverY = redstoneSystem.leverRow * TILE;
+      // --- LEVEL 1 & 2: REDSTONE ACTIVATIE (BRUG, DEUR & KASTEELPOORT) ---
+      redstoneSystems.forEach((rs) => {
+        if (rs.activated) return;
+        const leverX = rs.leverCol * TILE;
+        const leverY = rs.leverRow * TILE;
         if (
           Math.abs(player.x + player.w / 2 - (leverX + 16)) < 26 &&
           Math.abs(player.y + player.h / 2 - (leverY + 16)) < 32
         ) {
-          redstoneSystem.activated = true;
+          rs.activated = true;
           sfx.redstoneSwitch();
           screenShake = 10;
           score += 350;
 
-          redstoneSystem.bridgeCols.forEach((c) => {
-            grid[redstoneSystem!.bridgeRow][c] = 15;
+          rs.bridgeCols.forEach((c) => {
+            grid[rs.bridgeRow][c] = 15;
             spawnParticles(
               c * TILE + 16,
-              redstoneSystem!.bridgeRow * TILE + 16,
+              rs.bridgeRow * TILE + 16,
               '#ef4444',
               10,
             );
           });
 
-          for (
-            let r = redstoneSystem.doorTopRow;
-            r <= redstoneSystem.doorBottomRow;
-            r++
-          ) {
-            grid[r][redstoneSystem.doorCol] = 0;
+          for (let r = rs.doorTopRow; r <= rs.doorBottomRow; r++) {
+            grid[r][rs.doorCol] = 0;
             spawnParticles(
-              redstoneSystem.doorCol * TILE + 16,
+              rs.doorCol * TILE + 16,
               r * TILE + 16,
               '#fca5a5',
               8,
@@ -1361,12 +1857,14 @@ export const GameView: React.FC = () => {
           addFloatingText(
             leverX + 16,
             leverY - 24,
-            '⚡ REDSTONE GEACTIVEERD! BRUG & DEUR OPEN!',
+            rs.kind === 'castle_gate'
+              ? '⚡ REDSTONE GEACTIVEERD! KASTEELPOORT OPEN!'
+              : '⚡ REDSTONE GEACTIVEERD! BRUG & DEUR OPEN!',
             '#fca5a5',
           );
           syncHud();
         }
-      }
+      });
 
       // --- LEVEL 2: GEHEIME WARP-BUIS ---
       if (secretPipeSystem && !secretPipeSystem.used) {
@@ -1461,10 +1959,163 @@ export const GameView: React.FC = () => {
         }
       }
 
+      // --- LEVEL 2: GHAST KONING EINDSTRIJD ---
+      if (
+        currentLevel === 2 &&
+        finalBattle &&
+        finalBattle.started &&
+        !finalBattle.defeated
+      ) {
+        if (finalBattle.hitFlash > 0) finalBattle.hitFlash--;
+        if (finalBattle.fireCooldown > 0) finalBattle.fireCooldown--;
+
+        finalBattle.phaseAngle += 0.036;
+        const centerArenaX = 175.0 * TILE;
+        finalBattle.bossX =
+          centerArenaX +
+          Math.sin(finalBattle.phaseAngle) * (3.6 * TILE) -
+          finalBattle.bossW / 2;
+        finalBattle.bossY =
+          finalBattle.bossBaseY +
+          Math.sin(finalBattle.phaseAngle * 2.1) * (2.2 * TILE);
+
+        finalBattle.shootTimer--;
+        if (finalBattle.shootTimer <= 0) {
+          finalBattle.shootTimer = finalBattle.hp <= 2 ? 64 : 85;
+          sfx.fireballWhoosh();
+          const originX = finalBattle.bossX + finalBattle.bossW / 2;
+          const originY = finalBattle.bossY + finalBattle.bossH - 12;
+          const dx = player.x + player.w / 2 - originX;
+          const dy = player.y + player.h / 2 - originY;
+          const dist = Math.max(20, Math.hypot(dx, dy));
+          const spd = finalBattle.hp <= 2 ? 4.3 : 3.7;
+          fireballs.push({
+            id: nextFireballId++,
+            x: originX,
+            y: originY,
+            z: 0,
+            vx: (dx / dist) * spd,
+            vy: (dy / dist) * spd,
+            r: 9,
+            life: 210,
+          });
+        }
+
+        if (
+          player.x + player.w > finalBattle.bossX + 4 &&
+          player.x < finalBattle.bossX + finalBattle.bossW - 4 &&
+          player.y + player.h > finalBattle.bossY + 4 &&
+          player.y < finalBattle.bossY + finalBattle.bossH - 4
+        ) {
+          if (
+            player.vy > 0 &&
+            player.y - player.vy + player.h <= finalBattle.bossY + 26
+          ) {
+            finalBattle.hp--;
+            finalBattle.hitFlash = 10;
+            player.vy = -12;
+            score += 200;
+            sfx.bossHit();
+            screenShake = 8;
+            spawnParticles(
+              finalBattle.bossX + finalBattle.bossW / 2,
+              finalBattle.bossY + finalBattle.bossH / 2,
+              '#fde047',
+              18,
+            );
+            if (finalBattle.hp <= 0) {
+              defeatFinalBoss();
+              return;
+            }
+            addFloatingText(
+              finalBattle.bossX + finalBattle.bossW / 2,
+              finalBattle.bossY - 12,
+              `RAAK! (${finalBattle.hp}/${finalBattle.maxHp})`,
+              '#fde047',
+            );
+            syncHud();
+          } else {
+            hurtPlayer(
+              'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
+            );
+          }
+        }
+      }
+
       fireballs.forEach((fb) => {
+        if (fb.life <= 0) return;
         fb.x += fb.vx;
         fb.y += fb.vy;
         fb.life--;
+
+        if (fb.fromPlayer) {
+          // Heldhaftige vuurbal kan vijandelijke vuurballen uit de lucht schieten!
+          for (const other of fireballs) {
+            if (other.fromPlayer || other.life <= 0) continue;
+            if (Math.hypot(fb.x - other.x, fb.y - other.y) < fb.r + other.r + 6) {
+              fb.life = 0;
+              other.life = 0;
+              score += 50;
+              spawnParticles(fb.x, fb.y, '#fde047', 12);
+              addFloatingText(fb.x, fb.y - 10, '+50 AFGEWEERD!', '#fde047');
+              syncHud();
+              return;
+            }
+          }
+
+          // Raak de Ghast Koning eindbaas!
+          if (
+            finalBattle &&
+            finalBattle.started &&
+            !finalBattle.defeated &&
+            fb.x + fb.r > finalBattle.bossX &&
+            fb.x - fb.r < finalBattle.bossX + finalBattle.bossW &&
+            fb.y + fb.r > finalBattle.bossY &&
+            fb.y - fb.r < finalBattle.bossY + finalBattle.bossH
+          ) {
+            fb.life = 0;
+            finalBattle.hp--;
+            finalBattle.hitFlash = 12;
+            score += 200;
+            screenShake = 9;
+            sfx.bossHit();
+            spawnParticles(fb.x, fb.y, '#f97316', 18);
+            spawnParticles(fb.x, fb.y, '#fde047', 12);
+            if (finalBattle.hp <= 0) {
+              defeatFinalBoss();
+              return;
+            }
+            addFloatingText(
+              finalBattle.bossX + finalBattle.bossW / 2,
+              finalBattle.bossY - 12,
+              `🔥 RAAK! (${finalBattle.hp}/${finalBattle.maxHp})`,
+              '#fde047',
+            );
+            syncHud();
+            return;
+          }
+
+          // Raak eventuele kleine vijanden
+          enemies.forEach((en) => {
+            if (!en.alive || fb.life <= 0) return;
+            if (
+              fb.x + fb.r > en.x &&
+              fb.x - fb.r < en.x + en.w &&
+              fb.y + fb.r > en.y &&
+              fb.y - fb.r < en.y + en.h
+            ) {
+              fb.life = 0;
+              en.alive = false;
+              en.squishedTimer = 20;
+              score += 150;
+              sfx.stompEnemy();
+              spawnParticles(en.x + 14, en.y + 14, '#f97316', 12);
+              syncHud();
+            }
+          });
+          return;
+        }
+
         if (
           player.x < fb.x + fb.r &&
           player.x + player.w > fb.x - fb.r &&
@@ -1473,7 +2124,7 @@ export const GameView: React.FC = () => {
         ) {
           fb.life = 0;
           hurtPlayer(
-            'Geraakt door een Ghast-vuurbal! Ontwijk ze of spring op de Ghast.',
+            'Geraakt door een Ghast-vuurbal! Ontwijk ze of schiet terug met [F] / [E]!',
           );
         }
       });
@@ -1545,7 +2196,9 @@ export const GameView: React.FC = () => {
           addFloatingText(
             item.x + 12,
             item.y - 12,
-            `LETTER ${item.letter}!`,
+            item.wrapped
+              ? `🎁 CADEAUTJE OPEN! LETTER ${item.letter}!`
+              : `LETTER ${item.letter}!`,
             '#fde047',
           );
           syncHud();
@@ -1723,7 +2376,7 @@ export const GameView: React.FC = () => {
         }
       });
 
-      // --- GIFTIGE PADDESTOELEN (1-BLOK OBSTAKELS OP 3-BANEN PAD) ---
+      // --- GIFTIGE CHAMPIGNONS (1-BLOK OBSTAKELS OP 3-BANEN PAD) ---
       poisonMushrooms.forEach((m) => {
         if (!is3DMode && m.lane !== 0) return;
         const mx = m.col * TILE;
@@ -1737,10 +2390,11 @@ export const GameView: React.FC = () => {
           (!is3DMode || Math.abs(player.z - mz) < 18)
         ) {
           spawnParticles(mx + 16, my + 12, '#a855f7', 12, mz);
+          addFloatingText(mx + 16, my - 14, 'BAH! CHAMPIGNON! 🍄', '#e879f9');
           player.vx = -3.2;
           player.vy = -4.2;
           hurtPlayer(
-            'Au! Dat was een giftige paddestoel! Loop er links of rechts omheen.',
+            'Bah, een champignon! Dat vindt Tom niet lekker — loop er links of rechts omheen.',
           );
         }
       });
@@ -1748,6 +2402,7 @@ export const GameView: React.FC = () => {
       // --- GOAL REACHED ---
       if (
         allLettersCollected() &&
+        !(currentLevel === 2 && finalBattle && !finalBattle.defeated) &&
         player.x + player.w >= flagGoal.x &&
         player.y + player.h >= flagGoal.topY
       ) {
@@ -1769,6 +2424,31 @@ export const GameView: React.FC = () => {
         )
       ) {
         e.preventDefault();
+      }
+
+      if (state === GAME_STATE.INTRO) {
+        if (
+          !e.repeat &&
+          [
+            'ArrowLeft',
+            'ArrowRight',
+            'ArrowUp',
+            'ArrowDown',
+            'KeyA',
+            'KeyD',
+            'KeyW',
+            'KeyS',
+            'Space',
+          ].includes(e.code)
+        ) {
+          pedalTap();
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+        if (e.code === 'Enter') startLevel(1, false);
+        return;
       }
 
       if (e.code === 'ArrowLeft') keys.left = true;
@@ -1797,6 +2477,13 @@ export const GameView: React.FC = () => {
       }
       if (e.code === 'KeyE' || e.code === 'KeyX' || e.code === 'Enter') {
         usePickaxeOrInteract();
+      }
+      if (
+        e.code === 'KeyF' ||
+        e.code === 'ShiftLeft' ||
+        e.code === 'ShiftRight'
+      ) {
+        shootHeroFireball();
       }
       if (e.code === 'KeyV' && is3DUnlocked && state === GAME_STATE.PLAYING) {
         toggle3DMode();
@@ -1829,22 +2516,34 @@ export const GameView: React.FC = () => {
       }
     };
 
-    // 2D Canvas direct click on the "3D" button pedestal!
+    // 2D Canvas direct click on the "3D" button pedestal or shoot fireball in final battle!
     const on2DCanvasPointerDown = (e: PointerEvent) => {
       sfx.unlock();
       if (state !== GAME_STATE.PLAYING || is3DMode) return;
-      const rect = get3DButtonScreenRect(threeDButton, cameraX);
-      if (!rect) return;
       const bounds = canvas2D.getBoundingClientRect();
       const clickX = ((e.clientX - bounds.left) / bounds.width) * logicalWidth;
       const clickY = ((e.clientY - bounds.top) / bounds.height) * logicalHeight;
+
+      const rect = get3DButtonScreenRect(threeDButton, cameraX);
       if (
+        rect &&
         clickX >= rect.x - 16 &&
         clickX <= rect.x + rect.w + 16 &&
         clickY >= rect.y - 16 &&
         clickY <= rect.y + rect.h + 16
       ) {
         toggle3DMode(true);
+        return;
+      }
+
+      if (
+        currentLevel === 2 &&
+        finalBattle?.firePowerUnlocked &&
+        !finalBattle.defeated
+      ) {
+        player.facing =
+          clickX + cameraX >= player.x + player.w / 2 ? 1 : -1;
+        shootHeroFireball();
       }
     };
 
@@ -1901,6 +2600,10 @@ export const GameView: React.FC = () => {
 
     actionsRef.current = {
       startNewGame,
+      skipIntro: () => {
+        startLevel(1, false);
+      },
+      pedalTap,
       retryLevel: () => {
         is3DMode = false;
         startLevel(currentLevel, false);
@@ -1914,6 +2617,7 @@ export const GameView: React.FC = () => {
       },
       toggle3DMode,
       usePickaxeOrInteract,
+      shootFireball: shootHeroFireball,
       setKey: (k, v) => {
         sfx.unlock();
         if (k === 'jump') {
@@ -1964,7 +2668,7 @@ export const GameView: React.FC = () => {
           poisonMushrooms,
           fireballs,
           ghastBoss,
-          redstoneSystem,
+          redstoneSystems,
           threeDButton,
           return2DPortal,
           checkpoint,
@@ -1979,6 +2683,8 @@ export const GameView: React.FC = () => {
           loopHandle = threeRendererRef.current.afterDraw(tick);
           return;
         }
+      } else if (state === GAME_STATE.INTRO) {
+        renderIntroScene(ctx, introState, logicalWidth, logicalHeight, worldTime);
       } else {
         render2DScene(ctx, {
           state,
@@ -1999,11 +2705,12 @@ export const GameView: React.FC = () => {
           poisonMushrooms,
           fireballs,
           ghastBoss,
-          redstoneSystem,
+          redstoneSystems,
           secretPipeSystem,
           threeDButton,
           return2DPortal,
           isaCutscene,
+          finalBattle,
           checkpoint,
           flagGoal,
           castleDoor,
@@ -2094,88 +2801,161 @@ export const GameView: React.FC = () => {
           </div>
         )}
 
-      {/* HUD Top Bar (No backdrop-filter over WebGL!) */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-        <div className="flex items-center gap-3 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-3 py-1.5 text-sm font-black text-[#f9fafb] shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base">
-          <div className="text-[#fde047] whitespace-nowrap">
-            TOM • LVL {hud.level}
-          </div>
-          <div>{heartsStr}</div>
-          {hud.pickaxeUses > 0 && (
-            <div
-              className="flex items-center gap-1 rounded border-2 border-[#bae6fd] bg-[#0284c7] px-2 py-0.5 text-xs text-white sm:text-sm"
-              title="Diamanten Pickaxe (Druk op E / X / Hak-knop)"
-            >
-              ⛏️ <span className="tabular-nums">{hud.pickaxeUses}</span>
+      {/* HUD Top Bar (Hidden during Cycling Intro and Cinema Finale, no backdrop-filter over WebGL!) */}
+      {hud.state !== GAME_STATE.INTRO && !hud.cinemaMode && (
+        <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+          <div className="flex items-center gap-3 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-3 py-1.5 text-sm font-black text-[#f9fafb] shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base">
+            <div className="text-[#fde047] whitespace-nowrap">
+              TOM • LVL {hud.level}
             </div>
-          )}
-        </div>
-
-        {/* Geheime Letters Tracker: B E J O */}
-        <div className="flex items-center gap-1.5 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-2.5 py-1.5 shadow-[0_4px_0_rgba(0,0,0,0.55)]">
-          {(['B', 'E', 'J', 'O'] as LetterKey[]).map((letter) => {
-            const got = hud.collectedLetters[letter];
-            return (
+            <div>{heartsStr}</div>
+            {hud.pickaxeUses > 0 && (
               <div
-                key={letter}
-                className={`flex h-7 w-7 items-center justify-center rounded font-black text-sm sm:h-8 sm:w-8 sm:text-base transition-transform ${
-                  got
-                    ? 'scale-110 border-2 border-white bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#7f1d1d]'
-                    : 'border-2 border-dashed border-[#6b7280] bg-[#111827]/90 text-[#6b7280]'
-                }`}
+                className="flex items-center gap-1 rounded border-2 border-[#bae6fd] bg-[#0284c7] px-2 py-0.5 text-xs text-white sm:text-sm"
+                title="Diamanten Pickaxe (Druk op E / X / Hak-knop)"
               >
-                {letter}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-3 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-3 py-1.5 text-sm font-black text-[#f9fafb] shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base">
-          <div className="flex items-center gap-1 tabular-nums">
-            <span className="text-[#38bdf8]">◆</span>
-            <span>{hud.diamonds}</span>
-          </div>
-          <div className="flex items-center gap-1 tabular-nums">
-            <span className="text-[#4ade80]">●</span>
-            <span>{hud.slimeballs}</span>
-            {hud.slimeBoostTimer > 0 && (
-              <div className="ml-1 h-2.5 w-12 overflow-hidden rounded border-2 border-[#14532d] bg-[#1f2937]">
-                <div
-                  className="h-full bg-[#4ade80]"
-                  style={{ width: `${slimePct}%` }}
-                />
+                ⛏️ <span className="tabular-nums">{hud.pickaxeUses}</span>
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1 tabular-nums">
-            <span className="text-[#a3e635]">SCORE:</span>
-            <span>{String(hud.score).padStart(4, '0')}</span>
+
+          {/* Geheime Letters Tracker: B E J O */}
+          <div className="flex items-center gap-1.5 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-2.5 py-1.5 shadow-[0_4px_0_rgba(0,0,0,0.55)]">
+            {(['B', 'E', 'J', 'O'] as LetterKey[]).map((letter) => {
+              const got = hud.collectedLetters[letter];
+              return (
+                <div
+                  key={letter}
+                  className={`flex h-7 w-7 items-center justify-center rounded font-black text-sm sm:h-8 sm:w-8 sm:text-base transition-transform ${
+                    got
+                      ? 'scale-110 border-2 border-white bg-gradient-to-b from-[#fde047] to-[#eab308] text-[#7f1d1d]'
+                      : 'border-2 border-dashed border-[#6b7280] bg-[#111827]/90 text-[#6b7280]'
+                  }`}
+                >
+                  {letter}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-3 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-3 py-1.5 text-sm font-black text-[#f9fafb] shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base">
+            <div className="flex items-center gap-1 tabular-nums">
+              <span className="text-[#38bdf8]">◆</span>
+              <span>{hud.diamonds}</span>
+            </div>
+            <div className="flex items-center gap-1 tabular-nums">
+              <span className="text-[#4ade80]">●</span>
+              <span>{hud.slimeballs}</span>
+              {hud.slimeBoostTimer > 0 && (
+                <div className="ml-1 h-2.5 w-12 overflow-hidden rounded border-2 border-[#14532d] bg-[#1f2937]">
+                  <div
+                    className="h-full bg-[#4ade80]"
+                    style={{ width: `${slimePct}%` }}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-1 tabular-nums">
+              <span className="text-[#a3e635]">SCORE:</span>
+              <span>{String(hud.score).padStart(4, '0')}</span>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-2">
+            {show3DToggleBtn && (
+              <button
+                onClick={() => actionsRef.current?.toggle3DMode()}
+                className={`cursor-pointer rounded-md border-[3px] border-b-[5px] px-3 py-1.5 text-sm font-black text-white whitespace-nowrap shrink-0 transition-transform active:translate-y-0.5 ${
+                  hud.is3DMode
+                    ? 'border-[#7c2d12] bg-[#ea580c] hover:bg-[#f97316]'
+                    : 'border-[#0c4a6e] bg-[#0284c7] hover:bg-[#0ea5e9]'
+                }`}
+                title="Wissel tussen 2D en 3D First-Person (Toets V)"
+              >
+                {hud.is3DMode ? '2D WEERGAVE' : '3D'}
+              </button>
+            )}
+            <button
+              onClick={() => actionsRef.current?.toggleMute()}
+              className="cursor-pointer rounded-md border-[3px] border-[#1f2937] border-b-[5px] bg-[#4b5563] px-3 py-1.5 text-sm font-black text-white whitespace-nowrap shrink-0 hover:bg-[#6b7280] active:translate-y-0.5"
+              aria-label="Geluid aan of uit"
+            >
+              {muted ? '🔇 UIT' : '🔊 AAN'}
+            </button>
           </div>
         </div>
+      )}
 
-        <div className="pointer-events-auto flex items-center gap-2">
-          {show3DToggleBtn && (
+      {/* Cycling Intro HUD: Schagen -> BEJO Heerhugowaard */}
+      {hud.state === GAME_STATE.INTRO && (
+        <>
+          <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+            <div className="flex flex-1 min-w-[260px] max-w-[640px] flex-col gap-1.5 rounded-md border-[3px] border-[#4b5563] bg-[#0f172a]/90 px-3.5 py-2 text-white shadow-lg">
+              <div className="flex items-center justify-between text-xs font-black sm:text-sm">
+                <span className="text-[#fde047]">🏠 SCHAGEN</span>
+                <span className="text-[#38bdf8] tabular-nums">
+                  🚴 {hud.introSpeedKmh} km/u • {hud.introMeters}/
+                  {hud.introTargetMeters}m
+                </span>
+                <span className="text-[#4ade80]">🏢 BEJO (HHW)</span>
+              </div>
+              <div className="h-3 w-full overflow-hidden rounded border-2 border-[#334155] bg-[#1e293b]">
+                <div
+                  className="h-full bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#fde047] transition-[width] duration-75"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      (hud.introMeters / Math.max(1, hud.introTargetMeters)) *
+                        100,
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="text-center text-[11px] font-bold text-slate-200 sm:text-xs">
+                Druk zo snel mogelijk op de <strong>PIJLTJES (◀ ▶)</strong> om
+                sneller naar BEJO te fietsen!
+              </div>
+            </div>
+
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                onClick={() => actionsRef.current?.skipIntro()}
+                className="cursor-pointer rounded-md border-[3px] border-b-[5px] border-[#1e293b] bg-[#334155] px-3 py-1.5 text-xs font-black text-[#fde047] hover:bg-[#475569] active:translate-y-0.5 sm:text-sm"
+              >
+                OVERSLAAN ⏭
+              </button>
+              <button
+                onClick={() => actionsRef.current?.toggleMute()}
+                className="cursor-pointer rounded-md border-[3px] border-[#1f2937] border-b-[5px] bg-[#4b5563] px-3 py-1.5 text-xs font-black text-white hover:bg-[#6b7280] active:translate-y-0.5 sm:text-sm"
+                aria-label="Geluid aan of uit"
+              >
+                {muted ? '🔇 UIT' : '🔊 AAN'}
+              </button>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-4">
             <button
-              onClick={() => actionsRef.current?.toggle3DMode()}
-              className={`cursor-pointer rounded-md border-[3px] border-b-[5px] px-3 py-1.5 text-sm font-black text-white whitespace-nowrap shrink-0 transition-transform active:translate-y-0.5 ${
-                hud.is3DMode
-                  ? 'border-[#7c2d12] bg-[#ea580c] hover:bg-[#f97316]'
-                  : 'border-[#0c4a6e] bg-[#0284c7] hover:bg-[#0ea5e9]'
-              }`}
-              title="Wissel tussen 2D en 3D First-Person (Toets V)"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                actionsRef.current?.pedalTap();
+              }}
+              className="cursor-pointer rounded-xl border-4 border-b-[7px] border-[#fde047] bg-[#1d4ed8]/90 px-5 py-3 text-base font-black text-white shadow-lg active:scale-95 sm:px-7 sm:text-lg"
             >
-              {hud.is3DMode ? '2D WEERGAVE' : '3D'}
+              ◀ TRAP!
             </button>
-          )}
-          <button
-            onClick={() => actionsRef.current?.toggleMute()}
-            className="cursor-pointer rounded-md border-[3px] border-[#1f2937] border-b-[5px] bg-[#4b5563] px-3 py-1.5 text-sm font-black text-white whitespace-nowrap shrink-0 hover:bg-[#6b7280] active:translate-y-0.5"
-            aria-label="Geluid aan of uit"
-          >
-            {muted ? '🔇 UIT' : '🔊 AAN'}
-          </button>
-        </div>
-      </div>
+            <button
+              onPointerDown={(e) => {
+                e.preventDefault();
+                actionsRef.current?.pedalTap();
+              }}
+              className="cursor-pointer rounded-xl border-4 border-b-[7px] border-[#fde047] bg-[#16a34a]/90 px-5 py-3 text-base font-black text-white shadow-lg active:scale-95 sm:px-7 sm:text-lg"
+            >
+              TRAP! ▶
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Finish Blockade Warning Banner (visible in 2D and 3D) */}
       {hud.missingLettersWarning.length > 0 &&
@@ -2189,6 +2969,35 @@ export const GameView: React.FC = () => {
               <span className="text-[#fde047]">
                 {hud.missingLettersWarning.join(', ')}
               </span>
+            </div>
+          </div>
+        )}
+
+      {/* Boss Health Bar in Level 2 Final Battle */}
+      {hud.bossBattle?.active &&
+        !hud.bossBattle.defeated &&
+        hud.state === GAME_STATE.PLAYING && (
+          <div className="pointer-events-none absolute top-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center rounded-md border-[3px] border-[#ef4444] bg-[#111827]/95 px-4 py-2 shadow-lg">
+            <div className="mb-1 flex items-center gap-2 text-xs font-black tracking-wide text-[#fde047] sm:text-sm">
+              <span>👑 GHAST KONING • BEVRIJD ISA!</span>
+              <span className="text-white tabular-nums">
+                {hud.bossBattle.hp}/{hud.bossBattle.maxHp}
+              </span>
+            </div>
+            <div className="flex gap-1.5">
+              {Array.from({ length: hud.bossBattle.maxHp }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className={`h-3 w-7 rounded-sm border border-black/60 transition-colors sm:w-9 ${
+                    idx < hud.bossBattle!.hp
+                      ? 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
+                      : 'bg-[#374151]'
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="mt-1 text-[11px] font-bold text-[#fed7aa]">
+              🔥 [F] / [E] / [Klik]: Schiet Vuurbal!
             </div>
           </div>
         )}
@@ -2215,8 +3024,8 @@ export const GameView: React.FC = () => {
             <span className="text-slate-500">·</span>
             <span>
               {hud.viewMode3D === 'third-person'
-                ? 'WASD / Pijlen: Ontwijk de paddestoelen'
-                : 'W/▲ Vooruit • A/D of ◀/▶: Loop om paddestoelen heen'}
+                ? 'WASD / Pijlen: Ontwijk de champignons'
+                : 'W/▲ Vooruit • A/D of ◀/▶: Loop om champignons heen'}
             </span>
             <span className="text-slate-500">·</span>
             <span>Spatie: Springen</span>
@@ -2236,15 +3045,24 @@ export const GameView: React.FC = () => {
             <div className="mb-3.5 text-sm font-black uppercase text-[#15803d] sm:text-lg">
               Sinterklaas Editie • 2 Werelden + 3D Showcase!
             </div>
-            <p className="mb-3.5 rounded-md border-[3px] border-[#6b7280] bg-[#e5e7eb] p-3 text-sm leading-relaxed text-[#111827]">
-              Vind de 4 letters <strong>B - E - J - O</strong>, hak rotsblokken
-              met je <strong>Diamanten Pickaxe ⛏️</strong>, en beleef in Level 1
-              een <strong>3D First-Person</strong> brugrit en in Level 2 een{' '}
-              <strong>3D Third-Person</strong> Nether-brug terug naar 2D!
-            </p>
+            <div className="mb-3.5 flex flex-col items-center gap-3 rounded-md border-[3px] border-[#6b7280] bg-[#e5e7eb] p-3 text-left sm:flex-row">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/aistudio/Tom8bit_7e2458ef.jpg`}
+                alt="8-bit Tom"
+                className="h-28 w-24 shrink-0 rounded border-[3px] border-[#1f2937] bg-white object-contain p-1"
+                style={{ imageRendering: 'pixelated' }}
+              />
+              <p className="text-sm leading-relaxed text-[#111827]">
+                Fiets eerst in het donker van <strong>Schagen</strong> naar{' '}
+                <strong>BEJO Heerhugowaard</strong>, vind daarna de 4 letters{' '}
+                <strong>B - E - J - O</strong>, hak rotsblokken met je{' '}
+                <strong>Diamanten Pickaxe ⛏️</strong>, en beleef de 3D-bruggen
+                om uiteindelijk Isa te redden!
+              </p>
+            </div>
             <div className="mb-4 text-xs font-bold leading-relaxed text-[#374151] sm:text-sm">
-              💻 Toetsenbord: Pijltjes / WASD lopen • Spatie springen •{' '}
-              <strong>E / X / Enter</strong> hakken
+              💻 Toetsenbord: Pijltjes / WASD lopen (en fietsen!) • Spatie
+              springen • <strong>E / X / Enter</strong> hakken
               <br />
               📱 Telefoon/Tablet: Gebruik de knoppen onderin het scherm
             </div>
@@ -2288,7 +3106,7 @@ export const GameView: React.FC = () => {
             <div className="mb-3 text-sm font-black uppercase text-[#15803d] sm:text-lg">
               {hud.level === 1
                 ? 'Oh nee! Een Ghast heeft Isa meegenomen naar Level 2!'
-                : 'De Nether-wereld is verslagen en Isa is gered!'}
+                : '💖 Tom heeft de Ghast Koning verslagen en Isa voor altijd bevrijd!'}
             </div>
             <div className="my-4 rounded-lg border-4 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#facc15] p-4 shadow-[inset_0_3px_0_#fef9c3,0_6px_0_#78350f]">
               <div className="mb-2 text-xs font-black uppercase tracking-wider text-[#92400e] sm:text-sm">
@@ -2327,7 +3145,7 @@ export const GameView: React.FC = () => {
       )}
 
       {/* Touch Controls for Mobile / Tablet */}
-      {hud.state === GAME_STATE.PLAYING && (
+      {hud.state === GAME_STATE.PLAYING && !hud.cinemaMode && (
         <div
           className={`pointer-events-none absolute left-4 right-4 z-20 flex items-end justify-between opacity-50 transition-opacity hover:opacity-95 ${
             hud.is3DMode ? 'bottom-14' : 'bottom-4'
@@ -2416,6 +3234,18 @@ export const GameView: React.FC = () => {
           </div>
 
           <div className="pointer-events-auto flex items-end gap-2.5">
+            {hud.fireballUnlocked && !hud.is3DMode && (
+              <button
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  actionsRef.current?.shootFireball();
+                }}
+                className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-gradient-to-b from-[#f97316] to-[#dc2626] text-sm font-black text-white active:scale-95 sm:h-16 sm:text-base"
+                aria-label="Schiet Vuurbal"
+              >
+                🔥 VUUR
+              </button>
+            )}
             {(hud.pickaxeUses > 0 || hud.is3DMode) && (
               <button
                 onPointerDown={(e) => {

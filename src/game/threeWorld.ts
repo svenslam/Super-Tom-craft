@@ -42,7 +42,7 @@ export interface ThreeWorldSyncState {
   poisonMushrooms: PoisonMushroom[];
   fireballs: FireballEntity[];
   ghastBoss: GhastBoss | null;
-  redstoneSystem: RedstoneSystem | null;
+  redstoneSystems: RedstoneSystem[];
   threeDButton: ThreeDButton | null;
   return2DPortal: Return2DPortal | null;
   checkpoint: { x: number; y: number; activated: boolean };
@@ -118,8 +118,8 @@ export class ThreeWorldRenderer {
   private goalFlagMesh: THREE.Mesh | null = null;
   private blockadeGroup: THREE.Group | null = null;
   private portalPlaneMesh: THREE.Mesh | null = null;
-  private redstoneLeverArm: THREE.Mesh | null = null;
-  private redstoneWireMeshes: THREE.Mesh[] = [];
+  private redstoneLeverArms = new Map<string, THREE.Mesh>();
+  private redstoneWireMeshes = new Map<string, THREE.Mesh[]>();
   private poisonMushroomCaps: THREE.Mesh[] = [];
 
   private particleInstanced: THREE.InstancedMesh;
@@ -140,7 +140,7 @@ export class ThreeWorldRenderer {
   private tomPickaxeGroup = new THREE.Group();
 
   private builtLevelSignature = '';
-  private knownRedstoneActive = false;
+  private knownRedstoneActiveIds = new Set<string>();
   private walkBobPhase = 0;
 
   private unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -351,12 +351,12 @@ export class ThreeWorldRenderer {
     this.camera.add(this.viewModelGroup);
 
     const sleeveMat = new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      roughness: 0.72,
+      color: 0x5e5b41,
+      roughness: 0.78,
       metalness: 0.05,
     });
     const skinMat = new THREE.MeshStandardMaterial({
-      color: 0xf5cba7,
+      color: 0xf5b98b,
       roughness: 0.75,
       metalness: 0.02,
     });
@@ -407,12 +407,29 @@ export class ThreeWorldRenderer {
   }
 
   private buildThirdPersonTomModel() {
-    // 10-part composite 3D voxel Tom character model (bottom-center pivot at y=0)
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.75 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5cba7, roughness: 0.75 });
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 });
+    // Composite 3D voxel Tom matching Tom8bit_7e2458ef.jpg (burgundy beanie, black glasses, olive jacket & cargo pants)
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x504e37, roughness: 0.8 });
+    const kneePadMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.7 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.85 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x5e5b41, roughness: 0.75 });
+    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x45432f, roughness: 0.8 });
+    const zipMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
+    const redAccentMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5b98b, roughness: 0.75 });
+    const beanieMat = new THREE.MeshStandardMaterial({ color: 0x6f2939, roughness: 0.75 });
+    const beanieBrimMat = new THREE.MeshStandardMaterial({ color: 0x451822, roughness: 0.8 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
+    const lightFrameMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.25,
+      metalness: 0.5,
+    });
+    const lensGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.35,
+      roughness: 0.1,
+    });
     const handleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
     const diamondMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
@@ -422,38 +439,57 @@ export class ThreeWorldRenderer {
       emissiveIntensity: 0.3,
     });
 
-    // Legs (pivoted at hip y = 0.38)
-    const legGeo = new THREE.BoxGeometry(0.2, 0.38, 0.22);
+    // Legs with knee pads & boots (pivoted at hip y = 0.38)
+    const legGeo = new THREE.BoxGeometry(0.2, 0.3, 0.22);
+    const kneeGeo = new THREE.BoxGeometry(0.18, 0.11, 0.05);
+    const bootGeo = new THREE.BoxGeometry(0.21, 0.09, 0.26);
+
     const lLeg = new THREE.Mesh(legGeo, pantsMat);
-    lLeg.position.y = -0.19;
+    lLeg.position.y = -0.15;
+    const lKnee = new THREE.Mesh(kneeGeo, kneePadMat);
+    lKnee.position.set(0, -0.18, 0.1);
+    const lBoot = new THREE.Mesh(bootGeo, bootMat);
+    lBoot.position.set(0, -0.34, 0.02);
     this.tomLeftLeg.position.set(-0.12, 0.38, 0);
-    this.tomLeftLeg.add(lLeg);
+    this.tomLeftLeg.add(lLeg, lKnee, lBoot);
 
     const rLeg = new THREE.Mesh(legGeo, pantsMat);
-    rLeg.position.y = -0.19;
+    rLeg.position.y = -0.15;
+    const rKnee = new THREE.Mesh(kneeGeo, kneePadMat);
+    rKnee.position.set(0, -0.18, 0.1);
+    const rBoot = new THREE.Mesh(bootGeo, bootMat);
+    rBoot.position.set(0, -0.34, 0.02);
     this.tomRightLeg.position.set(0.12, 0.38, 0);
-    this.tomRightLeg.add(rLeg);
+    this.tomRightLeg.add(rLeg, rKnee, rBoot);
 
-    // Torso & overall straps
-    this.tomTorsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), shirtMat);
+    // Olive-khaki hooded jacket torso + center zipper + red pull + hood behind neck
+    this.tomTorsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), jacketMat);
     this.tomTorsoMesh.position.set(0, 0.6, 0);
 
-    const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.3), pantsMat);
-    strapL.position.set(-0.12, 0.6, 0);
-    const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.3), pantsMat);
-    strapR.position.set(0.12, 0.6, 0);
+    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.02), zipMat);
+    zipper.position.set(0, 0.6, 0.145);
+    const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.03), redAccentMat);
+    zipPull.position.set(0, 0.77, 0.15);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.16), hoodMat);
+    hood.position.set(0, 0.85, -0.12);
 
-    // Arms (pivoted at shoulder y = 0.78)
-    const armGeo = new THREE.BoxGeometry(0.14, 0.36, 0.16);
-    const lArm = new THREE.Mesh(armGeo, skinMat);
-    lArm.position.y = -0.15;
+    // Arms (olive-khaki sleeves + peach hands, pivoted at shoulder y = 0.78)
+    const sleeveGeo = new THREE.BoxGeometry(0.15, 0.26, 0.17);
+    const handGeo = new THREE.BoxGeometry(0.12, 0.11, 0.13);
+
+    const lSleeve = new THREE.Mesh(sleeveGeo, jacketMat);
+    lSleeve.position.y = -0.11;
+    const lHand = new THREE.Mesh(handGeo, skinMat);
+    lHand.position.y = -0.28;
     this.tomLeftArm.position.set(-0.31, 0.78, 0);
-    this.tomLeftArm.add(lArm);
+    this.tomLeftArm.add(lSleeve, lHand);
 
-    const rArm = new THREE.Mesh(armGeo, skinMat);
-    rArm.position.y = -0.15;
+    const rSleeve = new THREE.Mesh(sleeveGeo, jacketMat);
+    rSleeve.position.y = -0.11;
+    const rHand = new THREE.Mesh(handGeo, skinMat);
+    rHand.position.y = -0.28;
     this.tomRightArm.position.set(0.31, 0.78, 0);
-    this.tomRightArm.add(rArm);
+    this.tomRightArm.add(rSleeve, rHand);
 
     // Pickaxe in Tom's right hand
     const pkHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), handleMat);
@@ -464,33 +500,47 @@ export class ThreeWorldRenderer {
     this.tomPickaxeGroup.add(pkHandle, pkHead);
     this.tomRightArm.add(this.tomPickaxeGroup);
 
-    // Head, Eyes & Mario/Sint Hat
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.42), skinMat);
-    head.position.set(0, 1.01, 0);
+    // Head, Friendly Eyes, Light Wireframe Glasses & Burgundy Knit Beanie
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.4), skinMat);
+    head.position.set(0, 1.0, 0);
 
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.05), eyeMat);
-    eyeL.position.set(-0.1, 1.03, 0.21);
-    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.05), eyeMat);
-    eyeR.position.set(0.1, 1.03, 0.21);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), eyeMat);
+    eyeL.position.set(-0.09, 1.03, 0.195);
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), eyeMat);
+    eyeR.position.set(0.09, 1.03, 0.195);
 
-    const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), hatMat);
-    hat.position.set(0, 1.24, 0);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.07, 0.18), hatMat);
-    visor.position.set(0, 1.18, 0.26);
+    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.02), lensGlassMat);
+    lensL.position.set(-0.09, 1.03, 0.215);
+    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.02), lensGlassMat);
+    lensR.position.set(0.09, 1.03, 0.215);
+    const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.025), lightFrameMat);
+    rimTop.position.set(0, 1.075, 0.215);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.025), lightFrameMat);
+    bridge.position.set(0, 1.04, 0.215);
+
+    const beanieBrim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.44), beanieBrimMat);
+    beanieBrim.position.set(0, 1.18, 0);
+    const beanieCrown = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.38), beanieMat);
+    beanieCrown.position.set(0, 1.29, 0);
 
     this.tomGroup.add(
       this.tomLeftLeg,
       this.tomRightLeg,
       this.tomTorsoMesh,
-      strapL,
-      strapR,
+      zipper,
+      zipPull,
+      hood,
       this.tomLeftArm,
       this.tomRightArm,
       head,
       eyeL,
       eyeR,
-      hat,
-      visor,
+      lensL,
+      lensR,
+      rimTop,
+      bridge,
+      beanieBrim,
+      beanieCrown,
     );
     this.tomGroup.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
@@ -544,7 +594,10 @@ export class ThreeWorldRenderer {
 
   private rebuildSceneForLevel(sync: ThreeWorldSyncState) {
     this.builtLevelSignature = `${sync.level}:${sync.buildId}`;
-    this.knownRedstoneActive = Boolean(sync.redstoneSystem?.activated);
+    this.knownRedstoneActiveIds.clear();
+    sync.redstoneSystems.forEach((rs) => {
+      if (rs.activated) this.knownRedstoneActiveIds.add(rs.id);
+    });
 
     this.clearGroup(this.worldGroup);
     this.clearGroup(this.dynamicBlocksGroup);
@@ -568,8 +621,8 @@ export class ThreeWorldRenderer {
     this.goalFlagMesh = null;
     this.blockadeGroup = null;
     this.portalPlaneMesh = null;
-    this.redstoneLeverArm = null;
-    this.redstoneWireMeshes = [];
+    this.redstoneLeverArms.clear();
+    this.redstoneWireMeshes.clear();
     this.poisonMushroomCaps = [];
 
     if (sync.level === 1) {
@@ -672,6 +725,9 @@ export class ThreeWorldRenderer {
 
     this.buildOutdoorScenery(sync);
     this.buildShowcaseArches(sync);
+    if (sync.poisonMushrooms.length > 0) {
+      this.buildDangerChampignonsGate();
+    }
     this.buildPoisonMushrooms(sync.poisonMushrooms);
 
     if (sync.level === 2) {
@@ -698,15 +754,102 @@ export class ThreeWorldRenderer {
     }
     this.buildCheckpointAndCastle(sync);
 
-    if (sync.redstoneSystem) {
-      this.buildRedstoneObjects(sync.redstoneSystem);
-    }
+    sync.redstoneSystems.forEach((rs) => {
+      this.buildRedstoneObjects(rs);
+    });
 
     this.syncDynamicEntities(sync);
   }
 
+  private buildDangerChampignonsGate() {
+    // Opvallende 3D waarschuwingspoort bij het begin van het champignonpad (kolom 85)
+    const gate = new THREE.Group();
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x18181b,
+      roughness: 0.75,
+      metalness: 0.2,
+    });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.35,
+      roughness: 0.35,
+      metalness: 0.45,
+    });
+    const purpleCapMat = new THREE.MeshStandardMaterial({
+      color: 0xa855f7,
+      emissive: 0x7e22ce,
+      emissiveIntensity: 0.45,
+      roughness: 0.4,
+    });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+
+    for (const zSide of [-1.95, 1.95]) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.45, 0.95), darkMat);
+      base.position.set(0, 0.225, zSide);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.6, 0.65), darkMat);
+      pillar.position.set(0, 2.0, zSide);
+      const band1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.32, 0.7), hazardMat);
+      band1.position.set(0, 1.1, zSide);
+      const band2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.32, 0.7), hazardMat);
+      band2.position.set(0, 2.5, zSide);
+
+      // Klein champignon-icoon bovenop de pilaar
+      const miniStalk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.22), whiteMat);
+      miniStalk.position.set(0, 4.3, zSide);
+      const miniCap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.46), purpleCapMat);
+      miniCap.position.set(0, 4.52, zSide);
+
+      gate.add(base, pillar, band1, band2, miniStalk, miniCap);
+    }
+
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.15, 4.6), darkMat);
+    topBeam.position.set(0, 3.65, 0);
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 4.7), hazardMat);
+    trimTop.position.set(0, 4.28, 0);
+    const trimBot = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 4.7), hazardMat);
+    trimBot.position.set(0, 3.04, 0);
+
+    // Duidelijk "DANGER CHAMPIGNONS" poortbord
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 128;
+    const g = signCanvas.getContext('2d')!;
+    g.fillStyle = '#111827';
+    g.fillRect(0, 0, 512, 128);
+    g.fillStyle = '#facc15';
+    for (let sx = 0; sx < 512; sx += 32) {
+      g.fillRect(sx, 0, 16, 12);
+      g.fillRect(sx + 16, 116, 16, 12);
+    }
+    g.fillStyle = '#dc2626';
+    g.font = '900 34px "Courier New", monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('⚠ DANGER ⚠', 256, 44);
+    g.fillStyle = '#fde047';
+    g.font = '900 40px "Courier New", monospace';
+    g.fillText('CHAMPIGNONS!', 256, 88);
+
+    const signTex = this.makeCanvasTexture(signCanvas);
+    const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+    const signGeo = new THREE.PlaneGeometry(3.8, 0.96);
+
+    const signFront = new THREE.Mesh(signGeo, signMat);
+    signFront.position.set(-0.37, 3.65, 0);
+    signFront.rotation.y = -Math.PI / 2;
+
+    const signBack = new THREE.Mesh(signGeo, signMat);
+    signBack.position.set(0.37, 3.65, 0);
+    signBack.rotation.y = Math.PI / 2;
+
+    gate.add(topBeam, trimTop, trimBot, signFront, signBack);
+    gate.position.set(85.2, 2.0, 0);
+    this.decorGroup.add(gate);
+  }
+
   private buildShowcaseArches(sync: ThreeWorldSyncState) {
-    // Spectacular Triumphal Arches, Glowing Lanterns & Giant Sinterklaas Gift Boxes along cols 82..125!
+    // Spectacular Triumphal Arches, Glowing Lanterns & Giant Sinterklaas Gift Boxes along cols 90..125!
     const pillarMat = this.materialCache.get(sync.level === 1 ? 'obsidian' : 'netherBrick')!;
     const trimMat = this.materialCache.get('goldBrick')!;
     const lanternMat = new THREE.MeshStandardMaterial({
@@ -717,7 +860,7 @@ export class ThreeWorldRenderer {
     });
     const giftMat = this.materialCache.get('letterChest')!;
 
-    for (const c of [84, 90, 96, 102, 108, 114, 120, 124]) {
+    for (const c of [90, 96, 102, 108, 114, 120, 124]) {
       const arch = new THREE.Group();
       const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5, 0.9), pillarMat);
       leftPillar.position.set(0, 4.5, -2.0);
@@ -884,6 +1027,32 @@ export class ThreeWorldRenderer {
     cloudInst.instanceMatrix.needsUpdate = true;
     cloudInst.computeBoundingSphere();
     this.decorGroup.add(cloudInst);
+
+    // Feestelijke 3D Sinterklaas cadeautjes langs de rand van de wereld!
+    const giftBoxColors = [0xdc2626, 0x2563eb, 0x16a34a, 0x9333ea];
+    const ribbonMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      roughness: 0.35,
+      metalness: 0.35,
+    });
+    const giftCols = [82, 92, 100, 111, 122, 127];
+    giftCols.forEach((gc, idx) => {
+      const sideZ = idx % 2 === 0 ? -1.85 : 1.85;
+      const boxMat = new THREE.MeshStandardMaterial({
+        color: giftBoxColors[idx % giftBoxColors.length],
+        roughness: 0.5,
+      });
+      const giftGrp = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.55), boxMat);
+      box.position.y = 0.25;
+      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.52, 0.12), ribbonMat);
+      rib1.position.y = 0.26;
+      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 0.57), ribbonMat);
+      rib2.position.y = 0.26;
+      giftGrp.add(box, rib1, rib2);
+      giftGrp.position.set(gc + 0.5, 2.0, sideZ);
+      this.decorGroup.add(giftGrp);
+    });
   }
 
   private build3DButtonPedestal(btn: ThreeDButton) {
@@ -1067,6 +1236,7 @@ export class ThreeWorldRenderer {
   }
 
   private buildRedstoneObjects(rs: RedstoneSystem) {
+    const wireMeshes: THREE.Mesh[] = [];
     rs.wireCols.forEach((c) => {
       const mat = new THREE.MeshStandardMaterial({
         color: rs.activated ? 0xef4444 : 0x7f1d1d,
@@ -1075,9 +1245,10 @@ export class ThreeWorldRenderer {
       });
       const wire = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.28), mat);
       wire.position.set(c + 0.5, 2.04, 0);
-      this.redstoneWireMeshes.push(wire);
+      wireMeshes.push(wire);
       this.decorGroup.add(wire);
     });
+    this.redstoneWireMeshes.set(rs.id, wireMeshes);
 
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(0.5, 0.3, 0.5),
@@ -1085,10 +1256,11 @@ export class ThreeWorldRenderer {
     );
     base.position.set(rs.leverCol + 0.5, 2.15, 0);
     const armMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
-    this.redstoneLeverArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), armMat);
-    this.redstoneLeverArm.position.set(rs.leverCol + 0.5, 2.5, 0);
-    this.redstoneLeverArm.rotation.z = rs.activated ? -0.55 : 0.55;
-    this.decorGroup.add(base, this.redstoneLeverArm);
+    const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), armMat);
+    leverArm.position.set(rs.leverCol + 0.5, 2.5, 0);
+    leverArm.rotation.z = rs.activated ? -0.55 : 0.55;
+    this.redstoneLeverArms.set(rs.id, leverArm);
+    this.decorGroup.add(base, leverArm);
   }
 
   private createCreeperGroup(): THREE.Group {
@@ -1187,31 +1359,34 @@ export class ThreeWorldRenderer {
       }
     }
 
-    if (sync.redstoneSystem && sync.redstoneSystem.activated && !this.knownRedstoneActive) {
-      this.knownRedstoneActive = true;
-      const rs = sync.redstoneSystem;
-      const mat = this.materialCache.get('redstoneBlock')!;
-      rs.bridgeCols.forEach((c) => {
-        const key = `${c},${rs.bridgeRow}`;
-        if (!this.dynamicBlockMeshes.has(key)) {
-          const list: THREE.Mesh[] = [];
-          const worldY = LEVEL_ROWS - 0.5 - rs.bridgeRow;
-          for (const zLane of [-1, 0, 1]) {
-            const mesh = new THREE.Mesh(this.unitBoxGeo, mat);
-            mesh.position.set(c + 0.5, worldY, zLane);
-            this.dynamicBlocksGroup.add(mesh);
-            list.push(mesh);
+    sync.redstoneSystems.forEach((rs) => {
+      if (rs.activated && !this.knownRedstoneActiveIds.has(rs.id)) {
+        this.knownRedstoneActiveIds.add(rs.id);
+        const mat = this.materialCache.get('redstoneBlock')!;
+        rs.bridgeCols.forEach((c) => {
+          const key = `${c},${rs.bridgeRow}`;
+          if (!this.dynamicBlockMeshes.has(key)) {
+            const list: THREE.Mesh[] = [];
+            const worldY = LEVEL_ROWS - 0.5 - rs.bridgeRow;
+            for (const zLane of [-1, 0, 1]) {
+              const mesh = new THREE.Mesh(this.unitBoxGeo, mat);
+              mesh.position.set(c + 0.5, worldY, zLane);
+              this.dynamicBlocksGroup.add(mesh);
+              list.push(mesh);
+            }
+            this.dynamicBlockMeshes.set(key, list);
           }
-          this.dynamicBlockMeshes.set(key, list);
-        }
-      });
-      if (this.redstoneLeverArm) this.redstoneLeverArm.rotation.z = -0.55;
-      this.redstoneWireMeshes.forEach((w) => {
-        const m = w.material as THREE.MeshStandardMaterial;
-        m.color.setHex(0xef4444);
-        m.emissive.setHex(0xef4444);
-      });
-    }
+        });
+        const leverArm = this.redstoneLeverArms.get(rs.id);
+        if (leverArm) leverArm.rotation.z = -0.55;
+        const wires = this.redstoneWireMeshes.get(rs.id) ?? [];
+        wires.forEach((w) => {
+          const m = w.material as THREE.MeshStandardMaterial;
+          m.color.setHex(0xef4444);
+          m.emissive.setHex(0xef4444);
+        });
+      }
+    });
 
     sync.diamonds.forEach((d, idx) => {
       let grp = this.diamondMeshes.get(idx);
@@ -1304,15 +1479,34 @@ export class ThreeWorldRenderer {
       let grp = this.letterPickupMeshes.get(idx);
       if (!grp) {
         grp = new THREE.Group();
-        const tex = this.letterTextureCache.get(item.letter)!;
-        const mat = new THREE.MeshStandardMaterial({
-          map: tex,
-          emissive: 0xca8a04,
-          emissiveIntensity: 0.45,
-          roughness: 0.2,
-          metalness: 0.55,
-        });
-        grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), mat));
+        if (item.wrapped) {
+          const giftMat = this.materialCache.get('letterChest')!;
+          const bowMat = new THREE.MeshStandardMaterial({
+            color: 0xfde047,
+            emissive: 0xca8a04,
+            emissiveIntensity: 0.4,
+            roughness: 0.25,
+            metalness: 0.45,
+          });
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), giftMat);
+          const bowL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.18), bowMat);
+          bowL.position.set(-0.16, 0.44, 0);
+          bowL.rotation.z = 0.25;
+          const bowR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.18), bowMat);
+          bowR.position.set(0.16, 0.44, 0);
+          bowR.rotation.z = -0.25;
+          grp.add(box, bowL, bowR);
+        } else {
+          const tex = this.letterTextureCache.get(item.letter)!;
+          const mat = new THREE.MeshStandardMaterial({
+            map: tex,
+            emissive: 0xca8a04,
+            emissiveIntensity: 0.45,
+            roughness: 0.2,
+            metalness: 0.55,
+          });
+          grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), mat));
+        }
         this.letterPickupMeshes.set(idx, grp);
         this.entitiesGroup.add(grp);
       }
@@ -1572,9 +1766,10 @@ export class ThreeWorldRenderer {
       this.tomGroup.position.set(playerX, playerFeetY, playerZ);
       this.tomGroup.rotation.y = Math.PI / 2; // Facing down the Nether bridge (+X)
       this.tomPickaxeGroup.visible = p.pickaxeUses > 0;
-      (this.tomTorsoMesh.material as THREE.MeshStandardMaterial).color.setHex(
-        p.poweredUp ? 0xfacc15 : 0xdc2626,
-      );
+      const torsoMat = this.tomTorsoMesh.material as THREE.MeshStandardMaterial;
+      torsoMat.color.setHex(0x5e5b41);
+      torsoMat.emissive.setHex(p.poweredUp ? 0xfacc15 : 0x000000);
+      torsoMat.emissiveIntensity = p.poweredUp ? 0.35 : 0;
 
       const walkSwing = p.onGround && speedSq > 0.1 ? Math.sin(this.walkBobPhase) * 0.55 : 0;
       this.tomLeftLeg.rotation.x = walkSwing;

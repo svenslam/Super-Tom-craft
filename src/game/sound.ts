@@ -280,4 +280,104 @@ export class SoundFX {
       this.playTone(f * 0.5, 'triangle', 0.3, i * 0.22, null, 0.15);
     });
   }
+
+  bossBattleStart() {
+    // Heroic + dramatic boss clash fanfare
+    const chord = [196.0, 293.66, 392.0, 493.88, 587.33];
+    chord.forEach((f, i) => {
+      this.playTone(f, 'square', 0.22, i * 0.08, null, 0.15);
+      this.playTone(f * 0.5, 'sawtooth', 0.3, i * 0.08, null, 0.12);
+    });
+  }
+
+  playerFireball() {
+    this.playTone(520, 'triangle', 0.11, 0, 880, 0.16);
+    this.playTone(260, 'sawtooth', 0.12, 0.02, 120, 0.12);
+  }
+
+  bossHit() {
+    this.playTone(240, 'sawtooth', 0.14, 0, 90, 0.22);
+    this.playTone(620, 'square', 0.12, 0.03, 310, 0.16);
+  }
+
+  cageShatter() {
+    const shimmer = [659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    shimmer.forEach((f, i) => {
+      this.playTone(f, 'triangle', 0.22, i * 0.06, f * 1.08, 0.16);
+    });
+  }
+
+  pedalTick(speedNorm: number) {
+    const freq = 220 + Math.min(1, speedNorm) * 260;
+    this.playTone(freq, 'triangle', 0.045, 0, freq * 1.15, 0.06);
+  }
+
+  bikeBell() {
+    this.playTone(1396.91, 'sine', 0.12, 0, null, 0.14);
+    this.playTone(1760.0, 'sine', 0.18, 0.11, null, 0.14);
+  }
+
+  arriveBejo() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this.playTone(f, 'triangle', 0.2, i * 0.09, null, 0.16);
+    });
+  }
+
+  heroicRomanticFinale() {
+    // Deel 1 (0.0s - 3.3s): Heroïsche koperblazer-fanfare met warme bas
+    const fanfare: Array<{ f: number; bass: number; d: number; t: number }> = [
+      { f: 392.0, bass: 130.81, d: 0.22, t: 0.0 },   // G4 / C3
+      { f: 523.25, bass: 130.81, d: 0.32, t: 0.24 }, // C5
+      { f: 587.33, bass: 146.83, d: 0.2, t: 0.6 },   // D5
+      { f: 659.25, bass: 164.81, d: 0.45, t: 0.82 }, // E5
+      { f: 523.25, bass: 174.61, d: 0.22, t: 1.32 }, // C5 / F3
+      { f: 659.25, bass: 174.61, d: 0.22, t: 1.56 }, // E5
+      { f: 783.99, bass: 196.0, d: 0.52, t: 1.82 },  // G5 / G3
+      { f: 880.0, bass: 174.61, d: 0.26, t: 2.38 },  // A5
+      { f: 987.77, bass: 196.0, d: 0.28, t: 2.66 },  // B5
+      { f: 1046.5, bass: 130.81, d: 0.72, t: 2.96 }, // C6!
+    ];
+    fanfare.forEach((n) => {
+      this.playTone(n.f, 'triangle', n.d, n.t, null, 0.16);
+      this.playTone(n.f * 0.5, 'sawtooth', n.d * 0.9, n.t, null, 0.065);
+      this.playTone(n.bass, 'sine', n.d * 1.1, n.t, null, 0.14);
+    });
+
+    // Deel 2 (3.75s - 9.2s): Romantisch thema met zachte harp-arpeggio's en strijkers
+    const romanticMelody: Array<{ f: number; d: number; t: number }> = [
+      { f: 659.25, d: 0.42, t: 3.8 },  // E5
+      { f: 783.99, d: 0.38, t: 4.24 }, // G5
+      { f: 698.46, d: 0.36, t: 4.64 }, // F5
+      { f: 659.25, d: 0.4, t: 5.02 },  // E5
+      { f: 587.33, d: 0.62, t: 5.44 }, // D5
+
+      { f: 523.25, d: 0.38, t: 6.12 }, // C5
+      { f: 659.25, d: 0.38, t: 6.52 }, // E5
+      { f: 783.99, d: 0.42, t: 6.92 }, // G5
+      { f: 880.0, d: 0.45, t: 7.36 },  // A5
+      { f: 783.99, d: 0.42, t: 7.84 }, // G5
+      { f: 1046.5, d: 1.15, t: 8.3 },  // C6 (warm slotakkoord)
+    ];
+    romanticMelody.forEach((n) => {
+      this.playTone(n.f, 'sine', n.d, n.t, null, 0.16);
+      this.playTone(n.f * 0.5, 'triangle', n.d * 1.05, n.t, null, 0.1);
+    });
+
+    // Zachte harp-arpeggio's onder het romantische gedeelte
+    const chords: Array<{ t: number; notes: number[] }> = [
+      { t: 3.8, notes: [261.63, 329.63, 392.0, 523.25] },   // C maj
+      { t: 4.64, notes: [220.0, 261.63, 329.63, 440.0] },   // A min
+      { t: 5.44, notes: [196.0, 246.94, 293.66, 392.0] },   // G maj
+      { t: 6.12, notes: [174.61, 220.0, 261.63, 349.23] },  // F maj
+      { t: 6.92, notes: [261.63, 329.63, 392.0, 523.25] },  // C maj
+      { t: 7.84, notes: [196.0, 246.94, 293.66, 392.0] },   // G maj
+      { t: 8.3, notes: [261.63, 329.63, 392.0, 523.25, 659.25] }, // C maj7 slot
+    ];
+    chords.forEach((ch) => {
+      ch.notes.forEach((f, idx) => {
+        this.playTone(f, 'sine', 0.65, ch.t + idx * 0.1, null, 0.085);
+      });
+    });
+  }
 }

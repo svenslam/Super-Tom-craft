@@ -203,19 +203,24 @@ export function getPixelTextures(): PixelTextureSet {
     }),
 
     letterChest: createPixelTexture(16, (c) => {
-      c.fillStyle = '#b91c1c';
+      c.fillStyle = '#dc2626';
       c.fillRect(0, 0, 16, 16);
+      c.fillStyle = '#991b1b';
+      c.fillRect(0, 4, 16, 1);
+      c.fillRect(0, 15, 16, 1);
       c.fillStyle = '#facc15';
       c.fillRect(0, 0, 16, 1);
-      c.fillRect(0, 15, 16, 1);
       c.fillRect(0, 0, 1, 16);
       c.fillRect(15, 0, 1, 16);
       c.fillStyle = '#fde047';
-      c.fillRect(7, 1, 2, 14);
-      c.fillRect(1, 7, 14, 2);
+      c.fillRect(7, 0, 2, 16);
+      c.fillRect(0, 7, 16, 2);
+      c.fillStyle = '#fef08a';
+      c.fillRect(4, 1, 3, 2);
+      c.fillRect(9, 1, 3, 2);
       c.fillStyle = '#ffffff';
       c.fillRect(6, 6, 4, 4);
-      c.fillStyle = '#ef4444';
+      c.fillStyle = '#dc2626';
       c.fillRect(7, 7, 2, 2);
     }),
 

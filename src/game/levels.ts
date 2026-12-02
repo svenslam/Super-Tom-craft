@@ -28,7 +28,7 @@ export interface BuiltLevel {
   pickaxeItems: PickaxeItem[];
   enemies: EnemyEntity[];
   poisonMushrooms: PoisonMushroom[];
-  redstoneSystem: RedstoneSystem | null;
+  redstoneSystems: RedstoneSystem[];
   secretPipeSystem: SecretPipeSystem | null;
   ghastBoss: GhastBoss | null;
   threeDButton: ThreeDButton | null;
@@ -71,7 +71,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   const enemies: EnemyEntity[] = [];
   const poisonMushrooms: PoisonMushroom[] = [];
   let nextMushroomId = 1;
-  let redstoneSystem: RedstoneSystem | null = null;
+  const redstoneSystems: RedstoneSystem[] = [];
   let secretPipeSystem: SecretPipeSystem | null = null;
   let ghastBoss: GhastBoss | null = null;
   let threeDButton: ThreeDButton | null = null;
@@ -110,7 +110,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     letterBlockMap[`${c},${r}`] = letter;
   };
 
-  const addFloatingLetter = (c: number, r: number, letter: LetterKey) => {
+  const addFloatingLetter = (
+    c: number,
+    r: number,
+    letter: LetterKey,
+    wrapped = false,
+  ) => {
     initialLetterItems.push({
       letter,
       x: c * TILE + 4,
@@ -120,6 +125,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       vy: 0,
       collected: false,
       bobOffset: 0,
+      wrapped,
     });
   };
 
@@ -180,58 +186,97 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     // =====================================================================
     // LEVEL 1: OVERWORLD & SINTERKLAAS KASTEEL (+ 3D FIRST-PERSON ZONE)
     // =====================================================================
-    addDiamond(7, 11);
-    addDiamond(8, 11);
-    addDiamond(9, 11);
+    addDiamond(7, 12);
+    addDiamond(8, 12);
+    addDiamond(9, 12);
 
-    setBlock(12, 10, 4);
+    // Minecraft planken + vraagblok + letter B als Sinterklaas-cadeautje!
+    setBlock(12, 10, 3);
     setBlock(13, 10, 6);
     setBlock(14, 10, 4);
     setLetterBlock(15, 10, 'B');
-    setBlock(16, 10, 4);
+    setBlock(16, 10, 3);
 
-    addDiamond(13, 8);
-    addDiamond(15, 8);
+    addDiamond(13, 9);
+    addDiamond(15, 9);
 
     addPipe(21, 2);
     enemies.push(createEnemy('creeper', 18 * TILE, 11 * TILE));
-    enemies.push(createEnemy('slime', 23 * TILE, 11 * TILE));
+    enemies.push(createEnemy('slime', 22.5 * TILE, 11 * TILE));
 
-    addDiamond(27, 9);
+    // REDSTONE #1 IN LEVEL 1: Redstone Brug over kloof (26..28) & Stenen Deur (kolom 30)
+    redstoneSystems.push({
+      id: 'l1_bridge',
+      kind: 'bridge_and_door',
+      label: '⚡ REDSTONE BRUG & DEUR',
+      leverCol: 24,
+      leverRow: 12,
+      activated: false,
+      wireCols: [24, 25],
+      bridgeCols: [26, 27, 28],
+      bridgeRow: 13,
+      doorCol: 30,
+      doorTopRow: 8,
+      doorBottomRow: 12,
+    });
+    for (let r = 8; r <= 12; r++) setBlock(30, r, 15);
+    setBlock(29, 7, 3);
+    setBlock(30, 7, 10);
+    setBlock(31, 7, 3);
+    addDiamond(27, 11);
 
-    setBlock(33, 10, 5);
+    // Extra Minecraft blokken: Diamanterts, TNT, Goudblok & Slime-blok!
+    setBlock(31, 10, 14);
+    setBlock(32, 10, 13);
+    setBlock(33, 10, 4);
     setBlock(34, 10, 13);
-    setBlock(35, 10, 5);
+    setBlock(35, 10, 4);
     setBlock(36, 12, 12);
 
+    // Minecraft planken + steen platform met letter E als cadeautje op oude plek!
     for (let c = 38; c <= 44; c++) {
-      setBlock(c, 7, 4);
-      if (c !== 41) addDiamond(c, 5);
+      setBlock(c, 7, c === 38 || c === 44 ? 3 : 4);
+      if (c !== 41) addDiamond(c, 6);
     }
     setLetterBlock(41, 7, 'E');
+
+    setBlock(45, 9, 4);
+    setBlock(46, 9, 17);
+    setBlock(47, 9, 4);
+    setBlock(51, 10, 14);
+    setBlock(52, 10, 13);
 
     enemies.push(createEnemy('slime', 39 * TILE, 11 * TILE));
     enemies.push(createEnemy('creeper', 46 * TILE, 11 * TILE));
     addPipe(49, 3);
 
-    addDiamond(54, 9);
+    addDiamond(54, 10);
 
-    for (let c = 58; c <= 62; c++) setBlock(c, 9, 4);
-    addPickaxeItem(60, 8, 14);
+    // Minecraft Mijnplatform, Slime bounce-pad & Pickaxe
+    for (let c = 58; c <= 62; c++) {
+      setBlock(c, 9, c === 58 || c === 62 ? 3 : 4);
+    }
+    setBlock(63, 9, 14);
+    setBlock(64, 12, 12);
+    addPickaxeItem(60, 8, 16);
     addDiamond(58, 8);
     addDiamond(62, 8);
 
+    // Hakbare Minecraft Diamant-rotsmuur
     for (let c = 66; c <= 67; c++) {
       for (let r = 0; r <= 12; r++) {
         setBlock(c, r, 14);
       }
     }
 
+    // Minecraft Steen, Planken, Gold, TNT & Redstone hoogtepunt voor de 3D-knop
     for (let c = 70; c <= 74; c++) {
-      setBlock(c, 8, 4);
-      addDiamond(c, 6);
+      setBlock(c, 8, c === 70 ? 3 : c === 74 ? 14 : 4);
+      addDiamond(c, 7);
     }
     setBlock(72, 8, 6);
+    setBlock(75, 10, 13);
+    setBlock(76, 10, 17);
     enemies.push(createEnemy('slime', 71 * TILE, 11 * TILE));
 
     // HALVERWEGE LEVEL 1 (kolom 80): DE 3D KNOP -> FIRST-PERSON 3D SHOWCASE!
@@ -248,12 +293,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       setBlock(c, 13, 17);
     }
     for (const c of [84, 85, 89, 90, 95, 96, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
-      addDiamond(c, 11);
+      addDiamond(c, 12);
     }
-    // Zwevende Letter J midden op het lange 3D-pad!
-    addFloatingLetter(104, 11, 'J');
+    // Letter J op oude plek (row 11) en verpakt als Sinterklaas-cadeautje!
+    addFloatingLetter(104, 11, 'J', true);
 
-    // Giftige paddestoelen (1 blok groot) op wisselende banen om omheen te lopen!
+    // Giftige champignons (1 blok groot) op wisselende banen om omheen te lopen!
     addPoisonMushroom(87, 0);
     addPoisonMushroom(91, -1);
     addPoisonMushroom(94, 1);
@@ -277,29 +322,58 @@ export function buildLevelData(levelNum: number): BuiltLevel {
 
     setBlock(132, 10, 4);
     setBlock(133, 10, 13);
-    setBlock(134, 10, 4);
-    addDiamond(133, 8);
+    setBlock(134, 10, 14);
+    setBlock(135, 10, 3);
+    addDiamond(133, 9);
 
-    addDiamond(139, 8);
-    addDiamond(140, 8);
+    addDiamond(139, 9);
+    addDiamond(140, 9);
 
     setBlock(143, 12, 12);
 
+    // Minecraft platform met letter O als cadeautje op oude plek!
     for (let c = 145; c <= 151; c++) {
-      setBlock(c, 9, 4);
-      if (c % 2 === 1 && c !== 148) addDiamond(c, 7);
+      setBlock(c, 9, c === 145 || c === 151 ? 3 : 4);
+      if (c % 2 === 1 && c !== 148) addDiamond(c, 8);
     }
     setLetterBlock(148, 9, 'O');
+    setBlock(152, 10, 14);
+    setBlock(153, 10, 13);
 
     enemies.push(createEnemy('slime', 147 * TILE, 11 * TILE));
-    enemies.push(createEnemy('creeper', 154 * TILE, 11 * TILE));
+    enemies.push(createEnemy('creeper', 152 * TILE, 11 * TILE));
 
-    // Laatste trap (omhoog én omlaag zodat je nooit vast komt te zitten!)
+    // REDSTONE #2 IN LEVEL 1: De Kasteelpoort voor de eindtrap!
+    redstoneSystems.push({
+      id: 'l1_castle_gate',
+      kind: 'castle_gate',
+      label: '⚡ OPEN KASTEELPOORT',
+      leverCol: 155,
+      leverRow: 12,
+      activated: false,
+      wireCols: [155, 156, 157, 158],
+      bridgeCols: [],
+      bridgeRow: 13,
+      doorCol: 159,
+      doorTopRow: 8,
+      doorBottomRow: 12,
+    });
+    for (let r = 8; r <= 12; r++) setBlock(159, r, 15);
+    setBlock(159, 7, 10);
+    setBlock(159, 6, 3);
+    setBlock(159, 5, 17);
+    setBlock(158, 7, 3);
+    setBlock(160, 7, 3);
+    setBlock(158, 6, 3);
+    setBlock(160, 6, 3);
+
+    // Laatste Minecraft trap (steen met houten/gouden treden)
     const stairHeights1 = [1, 2, 3, 4, 4, 3, 2, 1];
     stairHeights1.forEach((height, idx) => {
       const col = 161 + idx;
       for (let h = 0; h < height; h++) {
-        setBlock(col, 12 - h, 3);
+        const isTop = h === height - 1;
+        setBlock(col, 12 - h, isTop && height === 4 ? 17 : isTop ? 4 : 3);
       }
     });
 
@@ -321,16 +395,20 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     // =====================================================================
     // LEVEL 2: DE NETHER SINTERKLAAS-WERELD (+ 3D THIRD-PERSON ZONE!)
     // =====================================================================
-    addDiamond(6, 11);
-    addDiamond(7, 11);
+    addDiamond(6, 12);
+    addDiamond(7, 12);
     addPickaxeItem(10, 12, 18);
 
     for (let r = 0; r <= 12; r++) setBlock(14, r, 14);
-    setLetterBlock(17, 10, 'B');
     setBlock(16, 10, 6);
+    setLetterBlock(17, 10, 'B');
     setBlock(18, 10, 4);
 
-    redstoneSystem = {
+    // REDSTONE #1 IN LEVEL 2: Brug & Deur
+    redstoneSystems.push({
+      id: 'l2_bridge1',
+      kind: 'bridge_and_door',
+      label: '⚡ REDSTONE BRUG & DEUR',
       leverCol: 20,
       leverRow: 12,
       activated: false,
@@ -340,17 +418,19 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       doorCol: 30,
       doorTopRow: 8,
       doorBottomRow: 12,
-    };
+    });
     for (let r = 8; r <= 12; r++) {
       setBlock(30, r, 15);
     }
-    addDiamond(24, 10);
-    addDiamond(25, 10);
+    setBlock(30, 7, 10);
+    setBlock(30, 6, 17);
+    addDiamond(24, 11);
+    addDiamond(25, 11);
 
     setBlock(32, 12, 12);
     for (let c = 34; c <= 40; c++) {
       setBlock(c, 7, 3);
-      if (c !== 37) addDiamond(c, 5);
+      if (c !== 37) addDiamond(c, 6);
     }
     setLetterBlock(37, 7, 'E');
 
@@ -381,7 +461,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
 
     for (let c = 61; c <= 67; c++) {
       setBlock(c, 8, 17);
-      addDiamond(c, 6);
+      addDiamond(c, 7);
     }
     addPipe(66, 3);
     setBlock(64, 8, 6);
@@ -402,12 +482,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       setBlock(c, 13, c % 3 === 0 ? 15 : 17);
     }
     for (const c of [84, 85, 88, 89, 92, 93, 96, 97, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
-      addDiamond(c, 11);
+      addDiamond(c, 12);
     }
-    // Zwevende Letter J midden op de lange gouden Nether-brug!
-    addFloatingLetter(104, 11, 'J');
+    // Letter J op oude plek (row 11) en verpakt als Sinterklaas-cadeautje!
+    addFloatingLetter(104, 11, 'J', true);
 
-    // Giftige Nether-paddestoelen (1 blok groot) om omheen te slalommen!
+    // Giftige champignons (1 blok groot) om omheen te slalommen!
     addPoisonMushroom(86, 0);
     addPoisonMushroom(90, 1);
     addPoisonMushroom(94, -1);
@@ -441,14 +521,59 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     addPipe(128, 2);
     enemies.push(createEnemy('creeper', 130 * TILE, 11 * TILE));
 
+    // REDSTONE #2 IN LEVEL 2: Lava-brug (134..138) & Nether Poort (kolom 140)
+    redstoneSystems.push({
+      id: 'l2_bridge2',
+      kind: 'bridge_and_door',
+      label: '⚡ LAVA-BRUG & POORT',
+      leverCol: 132,
+      leverRow: 12,
+      activated: false,
+      wireCols: [132, 133],
+      bridgeCols: [134, 135, 136, 137, 138],
+      bridgeRow: 13,
+      doorCol: 140,
+      doorTopRow: 8,
+      doorBottomRow: 12,
+    });
+    for (let r = 8; r <= 12; r++) setBlock(140, r, 15);
+    setBlock(139, 7, 10);
+    setBlock(140, 7, 10);
+    setBlock(141, 7, 10);
+    setBlock(140, 6, 17);
+
     addPickaxeItem(141, 12, 14);
     for (let r = 0; r <= 12; r++) setBlock(145, r, 14);
-    setLetterBlock(148, 10, 'O');
     setBlock(147, 10, 5);
+    setLetterBlock(148, 10, 'O');
     setBlock(149, 10, 16);
     for (let r = 0; r <= 12; r++) setBlock(152, r, 14);
 
-    enemies.push(createEnemy('slime', 156 * TILE, 11 * TILE));
+    // REDSTONE #3 IN LEVEL 2: De Nether Kasteelpoort voor het eindgevecht!
+    redstoneSystems.push({
+      id: 'l2_castle_gate',
+      kind: 'castle_gate',
+      label: '⚡ NETHER KASTEELPOORT',
+      leverCol: 154,
+      leverRow: 12,
+      activated: false,
+      wireCols: [154, 155, 156, 157, 158],
+      bridgeCols: [],
+      bridgeRow: 13,
+      doorCol: 159,
+      doorTopRow: 8,
+      doorBottomRow: 12,
+    });
+    for (let r = 8; r <= 12; r++) setBlock(159, r, 15);
+    setBlock(159, 7, 10);
+    setBlock(159, 6, 3);
+    setBlock(159, 5, 17);
+    setBlock(158, 7, 3);
+    setBlock(160, 7, 3);
+    setBlock(158, 6, 3);
+    setBlock(160, 6, 3);
+
+    enemies.push(createEnemy('slime', 157 * TILE, 11 * TILE));
 
     // Laatste trap van Level 2 (omhoog én omlaag zodat je nooit vast komt te zitten!)
     const stairHeights2 = [1, 2, 3, 4, 4, 3, 2, 1];
@@ -484,7 +609,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     pickaxeItems,
     enemies,
     poisonMushrooms,
-    redstoneSystem,
+    redstoneSystems,
     secretPipeSystem,
     ghastBoss,
     threeDButton,
