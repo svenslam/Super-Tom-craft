@@ -6,6 +6,7 @@ import {
   FinalBattleState,
   FireballEntity,
   FloatingTextEntity,
+  ForkliftState,
   GAME_STATE,
   GhastBoss,
   IsaCutscene,
@@ -50,6 +51,7 @@ export interface Render2DState {
   return2DPortal: Return2DPortal | null;
   isaCutscene: IsaCutscene | null;
   finalBattle: FinalBattleState | null;
+  forklift: ForkliftState | null;
   checkpoint: { x: number; y: number; activated: boolean };
   flagGoal: {
     x: number;
@@ -883,8 +885,250 @@ export function render2DScene(
     }
   });
 
-  // 10. Player
-  if (s.state !== GAME_STATE.VICTORY) {
+  // 9b. Level 2 Heftruck-traject: Hoge Hopper, Minecraft-kist, Heftruck & Bloemen/Confetti
+  if (s.forklift && s.forklift.enabled) {
+    const fl = s.forklift;
+
+    const drawMinecraftChest = (cx: number, cy: number) => {
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(cx, cy, 24, 24);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(cx + 2, cy + 2, 20, 20);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(cx + 3, cy + 3, 18, 6);
+      ctx.fillRect(cx + 3, cy + 12, 18, 8);
+      // Kist-rand tussen deksel en bak
+      ctx.fillStyle = '#290f02';
+      ctx.fillRect(cx + 1, cy + 9, 22, 2);
+      // Zilveren slotje
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(cx + 10, cy + 7, 4, 6);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(cx + 11, cy + 10, 2, 2);
+    };
+
+    // Hoge Hopper constructie (kolom 121, hoog boven de grond!)
+    const hx = Math.floor(fl.hopperCol * TILE - cameraX);
+    const hy = Math.floor(fl.hopperRow * TILE);
+    if (hx >= -100 && hx <= logicalWidth + 100) {
+      // Stalen ophangbalken & kettingen naar boven
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(hx - 14, 0, 5, hy + 4);
+      ctx.fillRect(hx + 41, 0, 5, hy + 4);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(hx - 18, hy - 6, 68, 7);
+
+      // Als de kist erin zit, piept hij boven uit de Hopper
+      if (fl.chestState === 'in_hopper') {
+        drawMinecraftChest(hx + 4, hy - 14);
+      }
+
+      // Hopper brede trechter boven
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(hx - 8, hy, 48, 18);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(hx - 5, hy + 2, 42, 14);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(hx - 4, hy + 3, 40, 4);
+
+      // Hopper middenstuk
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(hx + 1, hy + 18, 30, 14);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(hx + 4, hy + 18, 24, 12);
+
+      // Hopper tuit onderaan (waar bloemen & confetti uitkomen!)
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(hx + 8, hy + 32, 16, 14);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(hx + 10, hy + 32, 12, 12);
+
+      // Instructie / label boven de Hopper
+      const bob = Math.sin(worldTime * 0.14) * 4;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 11px "Courier New", monospace';
+      if (fl.chestState === 'carried') {
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('⬇ PLAATS KIST HIERIN! (VORK ▲)', hx + 16, hy - 18 + bob);
+      } else if (fl.chestState === 'ground') {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('HOPPER', hx + 16, hy - 14);
+      } else {
+        ctx.fillStyle = '#f472b6';
+        ctx.fillText('🌸 HOERA! 🌸', hx + 16, hy - 22 + bob);
+      }
+    }
+
+    // Minecraft-kist op de grond (pallet) als nog niet opgepakt
+    if (fl.chestState === 'ground') {
+      const cx = Math.floor(fl.chestCol * TILE + 4 - cameraX);
+      const cy = Math.floor(fl.chestRow * TILE + 4);
+      if (cx >= -60 && cx <= logicalWidth + 60) {
+        // Houten pallet onder de kist
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(cx - 2, cy + 24, 28, 4);
+        drawMinecraftChest(cx, cy);
+
+        const bob = Math.sin(worldTime * 0.12) * 3;
+        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(
+          fl.active ? '📦 PAK OP (VORK LAAG)' : '📦 MINECRAFT-KIST',
+          cx + 12,
+          cy - 10 + bob,
+        );
+      }
+    }
+
+    // De Heftruck (geparkeerd of bestuurd door Tom!)
+    const fx = Math.floor(fl.x - cameraX);
+    const fy = Math.floor(fl.y);
+    if (fx >= -120 && fx <= logicalWidth + 120) {
+      ctx.save();
+      ctx.translate(fx + 24, fy);
+      ctx.scale(fl.facing, 1);
+
+      // Uitschuifbare verticale mast
+      const forkBaseY = -10 - fl.forkHeight;
+      const mastTopY = Math.min(-52, forkBaseY - 26);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(14, mastTopY, 5, -mastTopY - 6);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(15, mastTopY + 2, 2, -mastTopY - 10);
+
+      // Stevige Vork + rugsteun die omhoog/omlaag gaat
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(17, forkBaseY - 22, 4, 22);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(18, forkBaseY - 4, 26, 5);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(20, forkBaseY - 4, 22, 2);
+
+      // Meegedragen Minecraft-kist op de vorken!
+      if (fl.chestState === 'carried') {
+        drawMinecraftChest(19, forkBaseY - 28);
+      }
+
+      // Heftruck carrosserie (geel + donkergrijze bumper)
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(-24, -14, 40, 8);
+      ctx.fillStyle = '#ca8a04';
+      ctx.fillRect(-24, -24, 38, 12);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-22, -23, 34, 8);
+      // Zwarte contragewicht-strepen achterop
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(-24, -20, 6, 3);
+      ctx.fillRect(-24, -15, 6, 2);
+
+      // Rolkooi / cabine
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-19, -50, 4, 27);
+      ctx.fillRect(8, -50, 4, 27);
+      ctx.fillRect(-20, -52, 33, 4);
+
+      // Zwaailicht op dak
+      const beaconOn = !fl.active || Math.floor(worldTime / 10) % 2 === 0;
+      ctx.fillStyle = beaconOn ? '#fb923c' : '#9a3412';
+      ctx.fillRect(-7, -57, 7, 5);
+      if (fl.active && beaconOn) {
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.35)';
+        ctx.fillRect(-11, -61, 15, 11);
+      }
+
+      // Stuurwiel in cabine
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(4, -34, 3, 11);
+      ctx.fillRect(1, -35, 7, 3);
+
+      // Tom zit in de cabine als hij de heftruck bestuurt!
+      if (fl.active) {
+        // Olijfgroene jas & lichaam
+        ctx.fillStyle = '#5e5b41';
+        ctx.fillRect(-13, -36, 13, 13);
+        // Arm naar stuur
+        ctx.fillStyle = '#f5b98b';
+        ctx.fillRect(-2, -33, 6, 3);
+        // Hoofd
+        ctx.fillStyle = '#f5b98b';
+        ctx.fillRect(-12, -45, 12, 9);
+        // Bordeauxrode muts
+        ctx.fillStyle = '#6f2939';
+        ctx.fillRect(-12, -50, 12, 5);
+        ctx.fillStyle = '#451822';
+        ctx.fillRect(-13, -47, 14, 3);
+        // Ogen & lichte bril
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-4, -42, 2, 2);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.5)';
+        ctx.fillRect(-6, -43, 5, 4);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-6, -43, 5, 4);
+      }
+
+      // Voor- en achterwielen met draaiende spaken
+      const drawWheel = (wx: number, wy: number, r: number) => {
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.arc(wx, wy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(wx, wy, Math.max(2, r * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(wx - Math.cos(fl.wheelAngle) * r * 0.4, wy - Math.sin(fl.wheelAngle) * r * 0.4);
+        ctx.lineTo(wx + Math.cos(fl.wheelAngle) * r * 0.4, wy + Math.sin(fl.wheelAngle) * r * 0.4);
+        ctx.stroke();
+      };
+      drawWheel(-15, -7, 7);
+      drawWheel(9, -8, 8);
+
+      ctx.restore();
+
+      if (!fl.active && !fl.completed) {
+        const bob = Math.sin(worldTime * 0.12) * 3;
+        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('🚜 STAP IN DE HEFTRUCK!', fx + 24, fy - 66 + bob);
+      }
+    }
+
+    // Vallende bloemen en confetti uit de Hopper!
+    fl.flowers.forEach((f) => {
+      const fvx = Math.floor(f.x - cameraX);
+      const fvy = Math.floor(f.y);
+      if (fvx < -30 || fvx > logicalWidth + 30) return;
+
+      ctx.save();
+      ctx.translate(fvx, fvy);
+      if (f.isConfetti) {
+        ctx.rotate(f.rot);
+        ctx.fillStyle = f.color;
+        ctx.fillRect(-f.size / 2, -f.size / 3, f.size, f.size * 0.65);
+      } else {
+        // Klein 8-bit bloemetje met steeltje en kleurrijke bloemblaadjes
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-1, 2, 2, 5);
+        ctx.fillStyle = f.color;
+        ctx.fillRect(-4, -2, 3, 3);
+        ctx.fillRect(1, -2, 3, 3);
+        ctx.fillRect(-2, -4, 4, 3);
+        ctx.fillRect(-2, 1, 4, 3);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(-1.5, -1.5, 3, 3);
+      }
+      ctx.restore();
+    });
+  }
+
+  // 10. Player (hidden when driving inside the forklift cab)
+  if (s.state !== GAME_STATE.VICTORY && !s.forklift?.active) {
     const p = s.player;
     if (!(p.invulnTimer > 0 && Math.floor(p.invulnTimer / 4) % 2 === 0)) {
       const px = Math.floor(p.x - cameraX);

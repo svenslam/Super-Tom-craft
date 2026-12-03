@@ -324,6 +324,14 @@ export class SoundFX {
     });
   }
 
+  forkliftHopperSuccess() {
+    const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      this.playTone(f, 'triangle', 0.24, i * 0.075, null, 0.17);
+      this.playTone(f * 0.5, 'sine', 0.24, i * 0.075, null, 0.1);
+    });
+  }
+
   heroicRomanticFinale() {
     // Deel 1 (0.0s - 3.3s): Heroïsche koperblazer-fanfare met warme bas
     const fanfare: Array<{ f: number; bass: number; d: number; t: number }> = [

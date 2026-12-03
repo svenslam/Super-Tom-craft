@@ -15,6 +15,7 @@ import {
   FinalBattleState,
   FireballEntity,
   FloatingTextEntity,
+  ForkliftState,
   GAME_STATE,
   GhastBoss,
   HudSnapshot,
@@ -67,6 +68,8 @@ export const GameView: React.FC = () => {
     fireballUnlocked: false,
     bossBattle: null,
     cinemaMode: false,
+    inForklift: false,
+    forkliftHasChest: false,
     introMeters: 0,
     introTargetMeters: 850,
     introSpeedKmh: 0,
@@ -178,6 +181,7 @@ export const GameView: React.FC = () => {
     let return2DPortal: Return2DPortal | null = null;
     let isaCutscene: IsaCutscene | null = null;
     let finalBattle: FinalBattleState | null = null;
+    let forklift: ForkliftState | null = null;
 
     const INTRO_SCHEDULE: Array<{
       meter: number;
@@ -326,6 +330,8 @@ export const GameView: React.FC = () => {
             finalBattle.cutscenePhase !== 'none' &&
             finalBattle.cutscenePhase !== 'done',
         ),
+        inForklift: Boolean(forklift?.active),
+        forkliftHasChest: forklift?.chestState === 'carried',
         introMeters: Math.min(
           introState.targetDistance,
           Math.floor(introState.distance),
@@ -417,6 +423,30 @@ export const GameView: React.FC = () => {
           tomSpeechText: null,
         };
       }
+
+      if (levelNum === 2) {
+        forklift = {
+          enabled: true,
+          active: false,
+          completed: false,
+          x: 80 * TILE,
+          y: 13 * TILE,
+          vx: 0,
+          facing: 1,
+          wheelAngle: 0,
+          forkHeight: 0,
+          maxForkHeight: 148,
+          chestCol: 92,
+          chestRow: 12,
+          chestState: 'ground',
+          hopperCol: 121,
+          hopperRow: 7,
+          celebrateTimer: 0,
+          flowers: [],
+        };
+      } else {
+        forklift = null;
+      }
     };
 
     const resetPlayerToSpawn = () => {
@@ -435,6 +465,17 @@ export const GameView: React.FC = () => {
       player.pitch = 0;
       player.onGround = false;
       player.invulnTimer = 90;
+      if (forklift && forklift.enabled && !forklift.completed) {
+        forklift.active = false;
+        forklift.x = 80 * TILE;
+        forklift.vx = 0;
+        forklift.facing = 1;
+        forklift.wheelAngle = 0;
+        forklift.forkHeight = 0;
+        forklift.chestState = 'ground';
+        forklift.celebrateTimer = 0;
+        forklift.flowers = [];
+      }
       cameraX = Math.max(0, player.x - logicalWidth * 0.35);
     };
 
@@ -1566,6 +1607,220 @@ export const GameView: React.FC = () => {
         }
       }
 
+      // --- LEVEL 2: HEFTRUCK BLOEMEN & CONFETTI UPDATE ---
+      if (forklift && forklift.flowers.length > 0) {
+        forklift.flowers.forEach((f) => {
+          if (f.vy > 0) {
+            f.x += f.vx + Math.sin(worldTime * 0.08 + f.rot) * 0.35;
+            f.y += f.vy;
+            f.rot += f.vRot;
+            const floorY = 13 * TILE - (f.isConfetti ? 3 : 5);
+            if (f.y >= floorY) {
+              f.y = floorY;
+              f.vx = 0;
+              f.vy = 0;
+              f.vRot = 0;
+            }
+          }
+          if (f.life > 0) f.life--;
+        });
+        forklift.flowers = forklift.flowers.filter((f) => f.life > 0);
+      }
+
+      // --- LEVEL 2: HEFTRUCK INSTAPPEN ---
+      if (forklift && forklift.enabled && !forklift.active && !forklift.completed) {
+        if (
+          player.x + player.w > forklift.x &&
+          player.x < forklift.x + 56 &&
+          player.y + player.h >= forklift.y - 54
+        ) {
+          forklift.active = true;
+          player.vx = 0;
+          player.vy = 0;
+          player.onGround = true;
+          sfx.powerupSpawn();
+          spawnParticles(forklift.x + 28, forklift.y - 24, '#facc15', 18);
+          addFloatingText(
+            forklift.x + 28,
+            forklift.y - 68,
+            '🚜 HEFTRUCK! PAK DE MINECRAFT-KIST!',
+            '#fde047',
+          );
+          syncHud();
+        }
+      }
+
+      // --- LEVEL 2: HEFTRUCK RIJDEN & HOPPER ---
+      if (forklift && forklift.active) {
+        if (forklift.celebrateTimer > 0) {
+          forklift.celebrateTimer--;
+          forklift.vx *= 0.8;
+          if (
+            forklift.celebrateTimer > 22 &&
+            forklift.celebrateTimer % 2 === 0 &&
+            forklift.flowers.length < 180
+          ) {
+            const flowerColors = [
+              '#f472b6',
+              '#facc15',
+              '#fb7185',
+              '#c084fc',
+              '#38bdf8',
+              '#4ade80',
+              '#ffffff',
+            ];
+            const spoutX = forklift.hopperCol * TILE + 16;
+            const spoutY = forklift.hopperRow * TILE + 44;
+            for (let i = 0; i < 3; i++) {
+              const isConfetti = i === 1;
+              forklift.flowers.push({
+                x: spoutX + (Math.random() - 0.5) * 18,
+                y: spoutY + Math.random() * 6,
+                vx: (Math.random() - 0.5) * 2.5,
+                vy: 1.5 + Math.random() * 1.9,
+                size: isConfetti ? 5 + Math.random() * 4 : 6 + Math.random() * 4,
+                color:
+                  flowerColors[Math.floor(Math.random() * flowerColors.length)],
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 0.14,
+                life: 900,
+                isConfetti,
+              });
+            }
+          }
+
+          if (forklift.celebrateTimer === 0) {
+            forklift.active = false;
+            forklift.completed = true;
+            player.x = Math.min(125 * TILE, forklift.x + 56);
+            player.y = 13 * TILE - player.h;
+            player.vx = 0;
+            player.vy = 0;
+            player.facing = 1;
+            player.onGround = true;
+            sfx.portalEnter();
+            spawnParticles(player.x + 12, player.y + 15, '#4ade80', 22);
+            addFloatingText(
+              player.x + 12,
+              player.y - 26,
+              '✨ TOP GEDAAN! DOOR MET HET SPEL! ✨',
+              '#4ade80',
+            );
+            syncHud();
+          }
+        } else {
+          if (keys.left) {
+            forklift.vx = Math.max(-4.2, forklift.vx - 0.55);
+            forklift.facing = -1;
+          } else if (keys.right) {
+            forklift.vx = Math.min(4.2, forklift.vx + 0.55);
+            forklift.facing = 1;
+          } else {
+            forklift.vx *= 0.82;
+            if (Math.abs(forklift.vx) < 0.08) forklift.vx = 0;
+          }
+
+          forklift.x = Math.max(
+            79 * TILE,
+            Math.min(124 * TILE, forklift.x + forklift.vx),
+          );
+          forklift.wheelAngle += forklift.vx * 0.14;
+
+          if (keys.up || keys.jump) {
+            forklift.forkHeight = Math.min(
+              forklift.maxForkHeight,
+              forklift.forkHeight + 2.5,
+            );
+          }
+          if (keys.down) {
+            forklift.forkHeight = Math.max(0, forklift.forkHeight - 2.5);
+          }
+
+          player.x = forklift.x + 12;
+          player.y = forklift.y - 44;
+          player.facing = forklift.facing;
+          player.vx = forklift.vx;
+          player.vy = 0;
+          player.onGround = true;
+
+          // 1. Minecraft-kist oppakken vanaf de grond
+          if (forklift.chestState === 'ground') {
+            const forkTipX =
+              forklift.facing === 1 ? forklift.x + 56 : forklift.x - 8;
+            const chestCenterX = forklift.chestCol * TILE + 16;
+            if (Math.abs(forkTipX - chestCenterX) <= 30) {
+              if (forklift.forkHeight <= 24) {
+                forklift.chestState = 'carried';
+                score += 150;
+                sfx.powerupSpawn();
+                spawnParticles(
+                  chestCenterX,
+                  forklift.chestRow * TILE + 16,
+                  '#facc15',
+                  16,
+                );
+                addFloatingText(
+                  chestCenterX,
+                  forklift.chestRow * TILE - 18,
+                  '📦 KIST OPGEPAKT! NAAR DE HOPPER!',
+                  '#fde047',
+                );
+                syncHud();
+              } else if (worldTime % 45 === 0) {
+                addFloatingText(
+                  chestCenterX,
+                  forklift.chestRow * TILE - 18,
+                  '⬇ ZAK DE VORK OM TE PAKKEN!',
+                  '#fca5a5',
+                );
+              }
+            }
+          }
+
+          // 2. Kist in de hoge Hopper plaatsen
+          if (forklift.chestState === 'carried') {
+            const carriedCenterX =
+              forklift.facing === 1 ? forklift.x + 55 : forklift.x - 7;
+            const carriedCenterY =
+              forklift.y - 10 - forklift.forkHeight - 16;
+            const hopperMouthX = forklift.hopperCol * TILE + 16;
+            const hopperMouthY = forklift.hopperRow * TILE + 10;
+
+            if (
+              Math.abs(carriedCenterX - hopperMouthX) <= 34 &&
+              Math.abs(carriedCenterY - hopperMouthY) <= 30
+            ) {
+              forklift.chestState = 'in_hopper';
+              forklift.celebrateTimer = 170;
+              score += 500;
+              sfx.forkliftHopperSuccess();
+              screenShake = 8;
+              spawnParticles(hopperMouthX, hopperMouthY, '#fde047', 26);
+              spawnParticles(hopperMouthX, hopperMouthY + 26, '#f472b6', 20);
+              addFloatingText(
+                hopperMouthX,
+                hopperMouthY - 24,
+                '🌸🎉 KIST IN DE HOPPER! +500',
+                '#4ade80',
+              );
+              syncHud();
+            } else if (
+              Math.abs(carriedCenterX - hopperMouthX) <= 52 &&
+              forklift.forkHeight < 100 &&
+              worldTime % 45 === 0
+            ) {
+              addFloatingText(
+                hopperMouthX,
+                hopperMouthY + 34,
+                '⬆️ TIL DE VORK OMHOOG!',
+                '#fde047',
+              );
+            }
+          }
+        }
+      }
+
+      if (!forklift?.active) {
       if (is3DMode) {
         player.pitch = 0; // Horizon locked: no up/down camera tilt needed!
         const viewMode = getViewMode3D();
@@ -2283,15 +2538,29 @@ export const GameView: React.FC = () => {
         }
       });
       fireballs = fireballs.filter((fb) => fb.life > 0);
+      }
+
+      const collectLeft = forklift?.active
+        ? Math.min(player.x, forklift.x - 16)
+        : player.x;
+      const collectRight = forklift?.active
+        ? Math.max(player.x + player.w, forklift.x + 74)
+        : player.x + player.w;
+      const collectTop = forklift?.active
+        ? Math.min(player.y, forklift.y - 10 - forklift.forkHeight - 40)
+        : player.y;
+      const collectBottom = forklift?.active
+        ? forklift.y
+        : player.y + player.h;
 
       // --- DIAMONDS ---
       diamonds.forEach((d) => {
         if (d.collected) return;
         if (
-          player.x < d.x + d.w &&
-          player.x + player.w > d.x &&
-          player.y < d.y + d.h &&
-          player.y + player.h > d.y
+          collectLeft < d.x + d.w &&
+          collectRight > d.x &&
+          collectTop < d.y + d.h &&
+          collectBottom > d.y
         ) {
           d.collected = true;
           diamondCount++;
@@ -2336,10 +2605,10 @@ export const GameView: React.FC = () => {
           if (item.vy >= 0) item.vy = 0;
         }
         if (
-          player.x < item.x + item.w &&
-          player.x + player.w > item.x &&
-          player.y < item.y + item.h &&
-          player.y + player.h > item.y
+          collectLeft < item.x + item.w &&
+          collectRight > item.x &&
+          collectTop < item.y + item.h &&
+          collectBottom > item.y
         ) {
           item.collected = true;
           collectedLetters[item.letter] = true;
@@ -2370,6 +2639,7 @@ export const GameView: React.FC = () => {
       });
 
       // --- SLIMEBALLS ---
+      if (!forklift?.active) {
       slimeballs.forEach((sb) => {
         if (sb.collected) return;
         sb.bobOffset += 0.12;
@@ -2563,6 +2833,7 @@ export const GameView: React.FC = () => {
         player.y + player.h >= flagGoal.topY
       ) {
         triggerVictorySequence();
+      }
       }
 
       const targetCamX = player.x - logicalWidth * 0.36;
@@ -2867,6 +3138,7 @@ export const GameView: React.FC = () => {
           return2DPortal,
           isaCutscene,
           finalBattle,
+          forklift,
           checkpoint,
           flagGoal,
           castleDoor,
@@ -3157,6 +3429,20 @@ export const GameView: React.FC = () => {
           </div>
         )}
 
+      {/* Forklift ("Heftruck") HUD Banner in Level 2 */}
+      {hud.inForklift && hud.state === GAME_STATE.PLAYING && (
+        <div className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-md border-[3px] border-[#facc15] bg-[#111827]/95 px-4 py-2 text-center shadow-lg">
+          <div className="text-xs font-black tracking-wide text-[#fde047] sm:text-sm">
+            {hud.forkliftHasChest
+              ? '🚜 HEFTRUCK: TIL DE KIST HOOG IN DE HOPPER!'
+              : '🚜 HEFTRUCK: PAK DE MINECRAFT-KIST OP!'}
+          </div>
+          <div className="mt-0.5 text-[11px] font-bold text-slate-200">
+            ◀ ▶ Rijden • ▲ / Spatie: Vork Omhoog • ▼: Vork Omlaag
+          </div>
+        </div>
+      )}
+
       {/* Collapsible Surprise Controls Bottom Dock (Zero viewport occlusion) */}
       {hud.is3DMode && hud.state === GAME_STATE.PLAYING && (
         <div
@@ -3352,7 +3638,7 @@ export const GameView: React.FC = () => {
                 </button>
               </div>
             )}
-            {!hud.is3DMode && hud.level === 2 && (
+            {!hud.is3DMode && hud.level === 2 && !hud.inForklift && (
               <button
                 onPointerDown={(e) => {
                   e.preventDefault();
@@ -3385,43 +3671,86 @@ export const GameView: React.FC = () => {
           </div>
 
           <div className="pointer-events-auto flex items-end gap-2.5">
-            {hud.fireballUnlocked && !hud.is3DMode && (
-              <button
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  actionsRef.current?.shootFireball();
-                }}
-                className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-gradient-to-b from-[#f97316] to-[#dc2626] text-sm font-black text-white active:scale-95 sm:h-16 sm:text-base"
-                aria-label="Schiet Vuurbal"
-              >
-                🔥 VUUR
-              </button>
+            {hud.inForklift ? (
+              <>
+                <button
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    actionsRef.current?.setKey('down', true);
+                  }}
+                  onPointerUp={() => actionsRef.current?.setKey('down', false)}
+                  onPointerLeave={() =>
+                    actionsRef.current?.setKey('down', false)
+                  }
+                  onPointerCancel={() =>
+                    actionsRef.current?.setKey('down', false)
+                  }
+                  className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-[#475569]/90 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 sm:text-base"
+                  aria-label="Vork Omlaag"
+                >
+                  ▼ VORK
+                </button>
+                <button
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    actionsRef.current?.setKey('up', true);
+                  }}
+                  onPointerUp={() => actionsRef.current?.setKey('up', false)}
+                  onPointerLeave={() => actionsRef.current?.setKey('up', false)}
+                  onPointerCancel={() =>
+                    actionsRef.current?.setKey('up', false)
+                  }
+                  className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-[#ca8a04]/90 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 sm:text-base"
+                  aria-label="Vork Omhoog"
+                >
+                  ▲ VORK
+                </button>
+              </>
+            ) : (
+              <>
+                {hud.fireballUnlocked && !hud.is3DMode && (
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      actionsRef.current?.shootFireball();
+                    }}
+                    className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-gradient-to-b from-[#f97316] to-[#dc2626] text-sm font-black text-white active:scale-95 sm:h-16 sm:text-base"
+                    aria-label="Schiet Vuurbal"
+                  >
+                    🔥 VUUR
+                  </button>
+                )}
+                {(hud.pickaxeUses > 0 || hud.is3DMode) && (
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      actionsRef.current?.usePickaxeOrInteract();
+                    }}
+                    className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#bae6fd] bg-[#0284c7]/85 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16"
+                    aria-label="Hak met Pickaxe"
+                  >
+                    ⛏️ HAK
+                  </button>
+                )}
+                <button
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    actionsRef.current?.setKey('jump', true);
+                  }}
+                  onPointerUp={() => actionsRef.current?.setKey('jump', false)}
+                  onPointerLeave={() =>
+                    actionsRef.current?.setKey('jump', false)
+                  }
+                  onPointerCancel={() =>
+                    actionsRef.current?.setKey('jump', false)
+                  }
+                  className="flex h-14 px-5 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-[#dc2626]/85 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 sm:text-base"
+                  aria-label="Spring"
+                >
+                  SPRING
+                </button>
+              </>
             )}
-            {(hud.pickaxeUses > 0 || hud.is3DMode) && (
-              <button
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  actionsRef.current?.usePickaxeOrInteract();
-                }}
-                className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#bae6fd] bg-[#0284c7]/85 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16"
-                aria-label="Hak met Pickaxe"
-              >
-                ⛏️ HAK
-              </button>
-            )}
-            <button
-              onPointerDown={(e) => {
-                e.preventDefault();
-                actionsRef.current?.setKey('jump', true);
-              }}
-              onPointerUp={() => actionsRef.current?.setKey('jump', false)}
-              onPointerLeave={() => actionsRef.current?.setKey('jump', false)}
-              onPointerCancel={() => actionsRef.current?.setKey('jump', false)}
-              className="flex h-14 px-5 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-[#dc2626]/85 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 sm:text-base"
-              aria-label="Spring"
-            >
-              SPRING
-            </button>
           </div>
         </div>
       )}

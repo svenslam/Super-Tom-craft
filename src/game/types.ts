@@ -264,6 +264,39 @@ export interface FinalBattleState {
   tomSpeechText: string | null;
 }
 
+export interface HopperFlower {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vRot: number;
+  color: string;
+  size: number;
+  life: number;
+  isConfetti: boolean;
+}
+
+export interface ForkliftState {
+  enabled: boolean;
+  active: boolean;
+  completed: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  facing: 1 | -1;
+  wheelAngle: number;
+  forkHeight: number;
+  maxForkHeight: number;
+  chestCol: number;
+  chestRow: number;
+  chestState: 'ground' | 'carried' | 'in_hopper';
+  hopperCol: number;
+  hopperRow: number;
+  celebrateTimer: number;
+  flowers: HopperFlower[];
+}
+
 export type IntroObstacleKind =
   | 'boomstam'
   | 'sinterklaas'
@@ -315,6 +348,8 @@ export interface HudSnapshot {
   gameoverReason: string;
   fireballUnlocked: boolean;
   cinemaMode: boolean;
+  inForklift: boolean;
+  forkliftHasChest: boolean;
   bossBattle: {
     active: boolean;
     hp: number;

@@ -492,45 +492,25 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     enemies.push(createEnemy('creeper', 70 * TILE, 11 * TILE));
     enemies.push(createEnemy('slime', 74 * TILE, 11 * TILE));
 
-    // HALVERWEGE LEVEL 2 (kolom 80): DE 3D KNOP -> THIRD-PERSON 3D SHOWCASE!
-    threeDButton = {
-      col: BUTTON_3D_COL,
-      row: BUTTON_3D_ROW,
-      active: true,
-      pressed: false,
-      pressAnim: 0,
-    };
+    // HEFTRUCK-TRAJECT IN LEVEL 2 (kolom 80..125): Geen 3D hier, maar met de heftruck de Minecraft-kist in de hoge Hopper plaatsen!
+    threeDButton = null;
+    return2DPortal = null;
 
-    // Gouden & Redstone Nether-brug over de gloeiende lava (cols 82..125, lekker lang!)
-    for (let c = 82; c <= 125; c++) {
-      setBlock(c, 13, c % 3 === 0 ? 15 : 17);
+    // Stevige Gouden & Redstone Baan voor de heftruck (kolom 80..126)
+    for (let c = 80; c <= 126; c++) {
+      setBlock(c, 13, c % 4 === 0 ? 15 : 17);
     }
-    addPickaxeItem(83, 12, 36);
-    for (const c of [84, 85, 88, 89, 92, 93, 96, 97, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
+    // Diamanten laag en hoog om met de heftruck (en omhooggeschoven vork) te pakken!
+    for (const c of [85, 86, 87, 97, 98, 111, 112]) {
       addDiamond(c, 12);
     }
-    // Letter J op oude plek (row 11) en verpakt als Sinterklaas-cadeautje!
+    for (const c of [100, 101, 115, 116]) {
+      addDiamond(c, 10);
+    }
+    // Letter J verpakt als Sinterklaas-cadeautje langs het heftruck-traject!
     addFloatingLetter(104, 11, 'J', true);
 
-    // Giftige champignons (1 blok groot) om omheen te slalommen!
-    addPoisonMushroom(86, 0);
-    addPoisonMushroom(90, 1);
-    addPoisonMushroom(94, -1);
-    addPoisonMushroom(98, 0);
-    addPoisonMushroom(101, -1);
-    addPoisonMushroom(101, 1);
-    addPoisonMushroom(108, -1);
-    addPoisonMushroom(112, 0);
-    addPoisonMushroom(116, 1);
-    addPoisonMushroom(120, 0);
-
-    // 2D Terug-Portaal op kolom 126: terug naar 2D en door met het spel!
-    return2DPortal = {
-      col: PORTAL_2D_COL,
-      row: 12,
-    };
-
-    // Na het 2D Terug-Portaal wacht de vliegende Nether-Ghast!
+    // Na het heftruck-traject wacht de vliegende Nether-Ghast!
     ghastBoss = {
       x: 131 * TILE,
       y: 3.4 * TILE,
