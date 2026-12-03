@@ -136,6 +136,11 @@ export interface RedstoneSystem {
   leverCol: number;
   leverRow: number;
   activated: boolean;
+  lever1Activated?: boolean;
+  lever2Col?: number;
+  lever2Row?: number;
+  lever2Label?: string;
+  lever2Activated?: boolean;
   wireCols: number[];
   bridgeCols: number[];
   bridgeRow: number;
@@ -185,6 +190,9 @@ export interface PoisonMushroom {
   col: number;
   row: number;
   lane: -1 | 0 | 1;
+  hits: number;
+  destroyed: boolean;
+  hitFlash: number;
 }
 
 export interface PlayerState {

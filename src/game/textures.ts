@@ -339,10 +339,10 @@ export function getPixelTextures(): PixelTextureSet {
       c.fillStyle = '#082f49';
       c.fillRect(10, 10, 44, 44);
       c.fillStyle = '#fde047';
-      c.font = '900 28px "Courier New", monospace';
+      c.font = '900 32px "Courier New", monospace';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText('3D', 32, 34);
+      c.fillText('?', 32, 34);
     }),
 
     portal2DSign: createPixelTexture(64, (c) => {
@@ -355,10 +355,10 @@ export function getPixelTextures(): PixelTextureSet {
       c.fillStyle = '#052e16';
       c.fillRect(10, 10, 44, 44);
       c.fillStyle = '#ffffff';
-      c.font = '900 28px "Courier New", monospace';
+      c.font = '900 30px "Courier New", monospace';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText('2D', 32, 34);
+      c.fillText('➔', 32, 34);
     }),
 
     creeperFace: createPixelTexture(16, (c) => {

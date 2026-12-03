@@ -1,6 +1,6 @@
 {
   "name": "SUPER TOM CRAFT - Sinterklaas Editie",
-  "description": "Een 2D en 3D First-Person Minecraft-Sinterklaas avontuur voor Tom met 2 werelden en geheime letters B-E-J-O.",
+  "description": "Een Minecraft-Sinterklaas avontuur voor Tom met 2 werelden en geheime letters B-E-J-O.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

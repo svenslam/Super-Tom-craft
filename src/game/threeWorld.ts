@@ -120,7 +120,10 @@ export class ThreeWorldRenderer {
   private portalPlaneMesh: THREE.Mesh | null = null;
   private redstoneLeverArms = new Map<string, THREE.Mesh>();
   private redstoneWireMeshes = new Map<string, THREE.Mesh[]>();
-  private poisonMushroomCaps: THREE.Mesh[] = [];
+  private poisonMushroomGroups = new Map<
+    number,
+    { grp: THREE.Group; capMat: THREE.MeshStandardMaterial; groundY: number }
+  >();
 
   private particleInstanced: THREE.InstancedMesh;
   private ambientInstanced: THREE.InstancedMesh;
@@ -623,7 +626,7 @@ export class ThreeWorldRenderer {
     this.portalPlaneMesh = null;
     this.redstoneLeverArms.clear();
     this.redstoneWireMeshes.clear();
-    this.poisonMushroomCaps = [];
+    this.poisonMushroomGroups.clear();
 
     if (sync.level === 1) {
       this.scene.background = new THREE.Color(0x60a5fa);
@@ -905,13 +908,6 @@ export class ThreeWorldRenderer {
       roughness: 0.25,
     });
 
-    const capMat = new THREE.MeshStandardMaterial({
-      color: 0xa855f7,
-      emissive: 0x7e22ce,
-      emissiveIntensity: 0.55,
-      roughness: 0.35,
-    });
-
     mushrooms.forEach((m) => {
       const grp = new THREE.Group();
       const groundY = LEVEL_ROWS - 1 - m.row; // 2.0 on row 13 bridge
@@ -922,11 +918,15 @@ export class ThreeWorldRenderer {
       const underCap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, 0.72), rimMat);
       underCap.position.set(0, 0.48, 0);
 
+      const capMat = new THREE.MeshStandardMaterial({
+        color: 0xa855f7,
+        emissive: 0x7e22ce,
+        emissiveIntensity: 0.55,
+        roughness: 0.35,
+      });
+
       const capMain = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.32, 0.84), capMat);
       capMain.position.set(0, 0.68, 0);
-      if (this.poisonMushroomCaps.length === 0) {
-        this.poisonMushroomCaps.push(capMain);
-      }
 
       const capTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.62), capMat);
       capTop.position.set(0, 0.9, 0);
@@ -948,11 +948,13 @@ export class ThreeWorldRenderer {
 
       grp.add(stalk, underCap, capMain, capTop);
       grp.position.set(m.col + 0.5, groundY, m.lane);
+      grp.visible = !m.destroyed;
       grp.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           o.castShadow = !this.isSoftwareGl;
         }
       });
+      this.poisonMushroomGroups.set(m.id, { grp, capMat, groundY });
       this.decorGroup.add(grp);
     });
   }
@@ -1250,17 +1252,26 @@ export class ThreeWorldRenderer {
     });
     this.redstoneWireMeshes.set(rs.id, wireMeshes);
 
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(0.5, 0.3, 0.5),
-      this.materialCache.get('stone')!,
-    );
-    base.position.set(rs.leverCol + 0.5, 2.15, 0);
-    const armMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
-    const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), armMat);
-    leverArm.position.set(rs.leverCol + 0.5, 2.5, 0);
-    leverArm.rotation.z = rs.activated ? -0.55 : 0.55;
-    this.redstoneLeverArms.set(rs.id, leverArm);
-    this.decorGroup.add(base, leverArm);
+    const addLever = (key: string, col: number, row: number, isOn: boolean) => {
+      const groundY = LEVEL_ROWS - 1 - row;
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.3, 0.5),
+        this.materialCache.get('stone')!,
+      );
+      base.position.set(col + 0.5, groundY + 0.15, 0);
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+      const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), armMat);
+      leverArm.position.set(col + 0.5, groundY + 0.5, 0);
+      leverArm.rotation.z = isOn ? -0.55 : 0.55;
+      this.redstoneLeverArms.set(key, leverArm);
+      this.decorGroup.add(base, leverArm);
+    };
+
+    const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
+    addLever(rs.id, rs.leverCol, rs.leverRow, hasSecond ? Boolean(rs.lever1Activated) : rs.activated);
+    if (hasSecond && rs.lever2Col !== undefined && rs.lever2Row !== undefined) {
+      addLever(`${rs.id}:2`, rs.lever2Col, rs.lever2Row, Boolean(rs.lever2Activated));
+    }
   }
 
   private createCreeperGroup(): THREE.Group {
@@ -1360,6 +1371,17 @@ export class ThreeWorldRenderer {
     }
 
     sync.redstoneSystems.forEach((rs) => {
+      const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
+      const leverArm1 = this.redstoneLeverArms.get(rs.id);
+      if (leverArm1) {
+        const l1On = hasSecond ? Boolean(rs.lever1Activated) : rs.activated;
+        leverArm1.rotation.z = l1On ? -0.55 : 0.55;
+      }
+      const leverArm2 = this.redstoneLeverArms.get(`${rs.id}:2`);
+      if (leverArm2) {
+        leverArm2.rotation.z = rs.lever2Activated ? -0.55 : 0.55;
+      }
+
       if (rs.activated && !this.knownRedstoneActiveIds.has(rs.id)) {
         this.knownRedstoneActiveIds.add(rs.id);
         const mat = this.materialCache.get('redstoneBlock')!;
@@ -1377,14 +1399,43 @@ export class ThreeWorldRenderer {
             this.dynamicBlockMeshes.set(key, list);
           }
         });
-        const leverArm = this.redstoneLeverArms.get(rs.id);
-        if (leverArm) leverArm.rotation.z = -0.55;
         const wires = this.redstoneWireMeshes.get(rs.id) ?? [];
         wires.forEach((w) => {
           const m = w.material as THREE.MeshStandardMaterial;
           m.color.setHex(0xef4444);
           m.emissive.setHex(0xef4444);
         });
+      }
+    });
+
+    sync.poisonMushrooms.forEach((m) => {
+      const entry = this.poisonMushroomGroups.get(m.id);
+      if (!entry) return;
+      entry.grp.visible = !m.destroyed;
+      if (!m.destroyed) {
+        if (m.hitFlash > 0) {
+          entry.grp.scale.set(1.16, 0.82, 1.16);
+          entry.capMat.color.setHex(0xfef08a);
+          entry.capMat.emissive.setHex(0xf97316);
+          entry.capMat.emissiveIntensity = 1.5;
+        } else {
+          const wobble = m.hits > 0 ? Math.sin(sync.worldTime * 0.2 + m.id) * 0.06 * m.hits : 0;
+          entry.grp.scale.set(1, 1, 1);
+          entry.grp.rotation.z = wobble;
+          if (m.hits >= 2) {
+            entry.capMat.color.setHex(0xea580c);
+            entry.capMat.emissive.setHex(0xef4444);
+            entry.capMat.emissiveIntensity = 0.8 + Math.sin(sync.worldTime * 0.35) * 0.45;
+          } else if (m.hits === 1) {
+            entry.capMat.color.setHex(0xc026d3);
+            entry.capMat.emissive.setHex(0xbe185d);
+            entry.capMat.emissiveIntensity = 0.6 + Math.sin(sync.worldTime * 0.16) * 0.25;
+          } else {
+            entry.capMat.color.setHex(0xa855f7);
+            entry.capMat.emissive.setHex(0x7e22ce);
+            entry.capMat.emissiveIntensity = 0.45 + Math.sin(sync.worldTime * 0.12) * 0.25;
+          }
+        }
       }
     });
 
@@ -1661,13 +1712,7 @@ export class ThreeWorldRenderer {
       mat.emissiveIntensity = 1.0 + Math.sin(sync.worldTime * 0.1) * 0.35;
     }
 
-    // Pulse toxic glow on poisonous mushrooms
-    if (this.poisonMushroomCaps.length > 0) {
-      const pulse = 0.45 + Math.sin(sync.worldTime * 0.12) * 0.25;
-      this.poisonMushroomCaps.forEach((cap) => {
-        (cap.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
-      });
-    }
+    // (Poison mushroom pulsing & hit animations are handled per-mushroom in syncDynamicEntities)
 
     // Update ambient floating showcase particles (starlight / lava embers across cols 80..128)
     const isLevel2 = sync.level === 2;

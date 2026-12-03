@@ -179,6 +179,9 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       col: c,
       row: 12,
       lane,
+      hits: 0,
+      destroyed: false,
+      hitFlash: 0,
     });
   };
 
@@ -204,14 +207,19 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     enemies.push(createEnemy('creeper', 18 * TILE, 11 * TILE));
     enemies.push(createEnemy('slime', 22.5 * TILE, 11 * TILE));
 
-    // REDSTONE #1 IN LEVEL 1: Redstone Brug over kloof (26..28) & Stenen Deur (kolom 30)
+    // REDSTONE #1 IN LEVEL 1: Dubbele Activatie (beneden + hoger niveau) voor Brug & Deur
     redstoneSystems.push({
       id: 'l1_bridge',
       kind: 'bridge_and_door',
-      label: '⚡ REDSTONE BRUG & DEUR',
+      label: '⚡ 1: BENEDEN',
       leverCol: 24,
       leverRow: 12,
       activated: false,
+      lever1Activated: false,
+      lever2Col: 24,
+      lever2Row: 7,
+      lever2Label: '⚡ 2: HOGEROP',
+      lever2Activated: false,
       wireCols: [24, 25],
       bridgeCols: [26, 27, 28],
       bridgeRow: 13,
@@ -219,6 +227,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       doorTopRow: 8,
       doorBottomRow: 12,
     });
+    // Opstapje en hoger platform voor de tweede Redstone activatie
+    setBlock(22, 10, 3);
+    setBlock(23, 8, 3);
+    setBlock(24, 8, 3);
+    setBlock(25, 8, 3);
+    addDiamond(23, 7);
     for (let r = 8; r <= 12; r++) setBlock(30, r, 15);
     setBlock(29, 7, 3);
     setBlock(30, 7, 10);
@@ -292,6 +306,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     for (let c = 82; c <= 125; c++) {
       setBlock(c, 13, 17);
     }
+    addPickaxeItem(83, 12, 36);
     for (const c of [84, 85, 89, 90, 95, 96, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
       addDiamond(c, 12);
     }
@@ -402,16 +417,21 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     for (let r = 0; r <= 12; r++) setBlock(14, r, 14);
     setBlock(16, 10, 6);
     setLetterBlock(17, 10, 'B');
-    setBlock(18, 10, 4);
+    setBlock(18, 10, 3);
 
-    // REDSTONE #1 IN LEVEL 2: Brug & Deur
+    // REDSTONE #1 IN LEVEL 2: Dubbele Activatie (beneden + hoger niveau) voor Brug & Deur
     redstoneSystems.push({
       id: 'l2_bridge1',
       kind: 'bridge_and_door',
-      label: '⚡ REDSTONE BRUG & DEUR',
+      label: '⚡ 1: BENEDEN',
       leverCol: 20,
       leverRow: 12,
       activated: false,
+      lever1Activated: false,
+      lever2Col: 20,
+      lever2Row: 7,
+      lever2Label: '⚡ 2: HOGEROP',
+      lever2Activated: false,
       wireCols: [20, 21, 22],
       bridgeCols: [22, 23, 24, 25, 26, 27],
       bridgeRow: 12,
@@ -419,6 +439,10 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       doorTopRow: 8,
       doorBottomRow: 12,
     });
+    setBlock(19, 8, 3);
+    setBlock(20, 8, 3);
+    setBlock(21, 8, 3);
+    addDiamond(19, 7);
     for (let r = 8; r <= 12; r++) {
       setBlock(30, r, 15);
     }
@@ -481,6 +505,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     for (let c = 82; c <= 125; c++) {
       setBlock(c, 13, c % 3 === 0 ? 15 : 17);
     }
+    addPickaxeItem(83, 12, 36);
     for (const c of [84, 85, 88, 89, 92, 93, 96, 97, 102, 103, 105, 106, 110, 111, 114, 115, 118, 119, 122, 123]) {
       addDiamond(c, 12);
     }
@@ -521,14 +546,19 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     addPipe(128, 2);
     enemies.push(createEnemy('creeper', 130 * TILE, 11 * TILE));
 
-    // REDSTONE #2 IN LEVEL 2: Lava-brug (134..138) & Nether Poort (kolom 140)
+    // REDSTONE #2 IN LEVEL 2: Dubbele Activatie voor Lava-brug (134..138) & Nether Poort (kolom 140)
     redstoneSystems.push({
       id: 'l2_bridge2',
       kind: 'bridge_and_door',
-      label: '⚡ LAVA-BRUG & POORT',
+      label: '⚡ 1: BENEDEN',
       leverCol: 132,
       leverRow: 12,
       activated: false,
+      lever1Activated: false,
+      lever2Col: 132,
+      lever2Row: 7,
+      lever2Label: '⚡ 2: HOGEROP',
+      lever2Activated: false,
       wireCols: [132, 133],
       bridgeCols: [134, 135, 136, 137, 138],
       bridgeRow: 13,
@@ -536,6 +566,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       doorTopRow: 8,
       doorBottomRow: 12,
     });
+    setBlock(129, 10, 3);
+    setBlock(130, 10, 3);
+    setBlock(131, 8, 3);
+    setBlock(132, 8, 3);
+    setBlock(133, 8, 3);
+    addDiamond(131, 7);
     for (let r = 8; r <= 12; r++) setBlock(140, r, 15);
     setBlock(139, 7, 10);
     setBlock(140, 7, 10);

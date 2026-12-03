@@ -292,16 +292,63 @@ export function render2DScene(
 
   // 3. Redstone Activatie (Brug, Deur & Kasteelpoort in Level 1 & Level 2)
   s.redstoneSystems.forEach((rs) => {
+    const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
+    const l1On = hasSecond ? Boolean(rs.lever1Activated) : rs.activated;
+    const l2On = hasSecond ? Boolean(rs.lever2Activated) : rs.activated;
+    const anyOn = l1On || l2On;
+
     rs.wireCols.forEach((c) => {
       const wx = Math.floor(c * TILE - cameraX);
       if (wx < -40 || wx > logicalWidth + 40) return;
-      ctx.fillStyle = rs.activated ? '#ef4444' : '#7f1d1d';
+      ctx.fillStyle = rs.activated ? '#ef4444' : anyOn ? '#dc2626' : '#7f1d1d';
       ctx.fillRect(wx + 2, 13 * TILE - 4, TILE - 4, 4);
-      if (rs.activated) {
-        ctx.fillStyle = '#fca5a5';
+      if (rs.activated || anyOn) {
+        ctx.fillStyle = rs.activated ? '#fca5a5' : '#f87171';
         ctx.fillRect(wx + 8, 13 * TILE - 5, 16, 2);
       }
     });
+
+    // Verticale Redstone-draad vanaf het hogere niveau naar beneden
+    if (hasSecond && rs.lever2Col !== undefined && rs.lever2Row !== undefined) {
+      const vwX = Math.floor(rs.lever2Col * TILE - cameraX + TILE - 6);
+      if (vwX >= -40 && vwX <= logicalWidth + 40) {
+        const topY = (rs.lever2Row + 1) * TILE;
+        const botY = 13 * TILE;
+        ctx.fillStyle = l2On ? '#ef4444' : '#7f1d1d';
+        ctx.fillRect(vwX, topY, 4, botY - topY);
+        if (l2On) {
+          ctx.fillStyle = '#fca5a5';
+          for (let sy = topY + 6; sy < botY - 4; sy += 16) {
+            ctx.fillRect(vwX + 1, sy, 2, 6);
+          }
+        }
+      }
+    }
+
+    // Opgetrokken/wachtende brug-omtrek wanneer dubbele activatie nog niet compleet is
+    if (!rs.activated && rs.bridgeCols.length > 0) {
+      const bStartX = Math.floor(rs.bridgeCols[0] * TILE - cameraX);
+      const bEndX = Math.floor(
+        (rs.bridgeCols[rs.bridgeCols.length - 1] + 1) * TILE - cameraX,
+      );
+      if (bEndX >= -40 && bStartX <= logicalWidth + 40) {
+        const by = rs.bridgeRow * TILE;
+        const bw = bEndX - bStartX;
+        // Opgetrokken rode kabels boven de brug om aan te geven dat hij omlaag komt
+        ctx.strokeStyle = anyOn ? 'rgba(248, 113, 113, 0.7)' : 'rgba(153, 27, 27, 0.6)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(bStartX + 2, by + 2, bw - 4, TILE - 4);
+        ctx.setLineDash([]);
+        if (hasSecond) {
+          const doneCount = (l1On ? 1 : 0) + (l2On ? 1 : 0);
+          ctx.font = 'bold 10px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = doneCount === 1 ? '#fde047' : '#fca5a5';
+          ctx.fillText(`BRUG ${doneCount}/2`, bStartX + bw / 2, by - 6);
+        }
+      }
+    }
 
     // Extra visuele kasteelpoort / sluitbalk op gesloten deur
     if (!rs.activated) {
@@ -324,16 +371,23 @@ export function render2DScene(
       }
     }
 
-    const lx = Math.floor(rs.leverCol * TILE - cameraX);
-    const ly = Math.floor(rs.leverRow * TILE);
-    if (lx >= -90 && lx <= logicalWidth + 90) {
+    const drawLever = (col: number, row: number, isOn: boolean, txt: string) => {
+      const lx = Math.floor(col * TILE - cameraX);
+      const ly = Math.floor(row * TILE);
+      if (lx < -90 || lx > logicalWidth + 90) return;
       ctx.fillStyle = '#52525b';
       ctx.fillRect(lx + 8, ly + 22, 16, 10);
       ctx.fillStyle = '#92400e';
-      if (rs.activated) {
+      if (isOn) {
         ctx.fillRect(lx + 18, ly + 10, 5, 14);
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(lx + 17, ly + 6, 7, 6);
+        if (!rs.activated && hasSecond) {
+          ctx.font = 'bold 10px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#4ade80';
+          ctx.fillText('✓ ACTIEF', lx + 16, ly - 5);
+        }
       } else {
         ctx.fillRect(lx + 9, ly + 10, 5, 14);
         ctx.fillStyle = '#fca5a5';
@@ -341,8 +395,23 @@ export function render2DScene(
         ctx.font = 'bold 10px "Courier New", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fde047';
-        ctx.fillText(rs.label, lx + 16, ly - 5);
+        ctx.fillText(txt, lx + 16, ly - 5);
       }
+    };
+
+    drawLever(
+      rs.leverCol,
+      rs.leverRow,
+      l1On,
+      hasSecond && l2On ? '⚡ NOG 1!' : rs.label,
+    );
+    if (hasSecond && rs.lever2Col !== undefined && rs.lever2Row !== undefined) {
+      drawLever(
+        rs.lever2Col,
+        rs.lever2Row,
+        l2On,
+        l1On ? '⚡ NOG 1!' : rs.lever2Label ?? '⚡ 2: HOGEROP',
+      );
     }
   });
 
@@ -423,7 +492,7 @@ export function render2DScene(
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(bx + 6, capY, TILE - 12, 4);
 
-      // Floating "3D" button badge above pedestal (clickable!)
+      // Floating "?" surprise button badge above pedestal (clickable!)
       const signX = bx - 6;
       const signY = Math.floor(by - 34 + bob);
       ctx.fillStyle = '#082f49';
@@ -432,14 +501,14 @@ export function render2DScene(
       ctx.lineWidth = 3;
       ctx.strokeRect(signX, signY, TILE + 12, 26);
       ctx.fillStyle = '#fde047';
-      ctx.font = '900 16px "Courier New", monospace';
+      ctx.font = '900 18px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('3D', bx + TILE / 2, signY + 18);
+      ctx.fillText('?', bx + TILE / 2, signY + 19);
 
       // Helper label
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 10px "Courier New", monospace';
-      ctx.fillText('LOOP OF KLIK!', bx + TILE / 2, signY - 6);
+      ctx.fillText('VERRASSING!', bx + TILE / 2, signY - 6);
     }
   }
 
@@ -490,9 +559,9 @@ export function render2DScene(
       ctx.lineWidth = 2;
       ctx.strokeRect(px + 2, py - 24, TILE - 4, 20);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 13px "Courier New", monospace';
+      ctx.font = '900 14px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('2D', px + TILE / 2, py - 9);
+      ctx.fillText('➔', px + TILE / 2, py - 9);
     }
   }
 
@@ -722,25 +791,46 @@ export function render2DScene(
     ctx.fillRect(px + 5, py + 7, 5, 5);
   });
 
-  // 8b. Giftige Champignons (geen tekst erboven; gewaarschuwd bij de Poort!)
+  // 8b. Giftige Champignons (ontploffen bij 3x slaan met de pickaxe!)
   s.poisonMushrooms.forEach((m) => {
-    if (m.lane !== 0) return;
+    if (m.destroyed || m.lane !== 0) return;
     const mx = Math.floor(m.col * TILE - cameraX);
-    const my = Math.floor(m.row * TILE);
+    const squish = m.hitFlash > 0 ? 3 : 0;
+    const my = Math.floor(m.row * TILE) + squish;
     if (mx < -40 || mx > logicalWidth + 40) return;
+
+    const flashing = m.hitFlash > 0 && Math.floor(m.hitFlash / 2) % 2 === 0;
     // Steel
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillRect(mx + 10, my + 16, 12, 16);
-    // Giftige paarse hoed
-    ctx.fillStyle = '#9333ea';
+    ctx.fillStyle = flashing ? '#fef08a' : '#e5e7eb';
+    ctx.fillRect(mx + 10, my + 16, 12, 16 - squish);
+    // Giftige hoed (kleurt oranje-rood na 2 treffers!)
+    ctx.fillStyle = flashing
+      ? '#ffffff'
+      : m.hits >= 2
+        ? '#ea580c'
+        : m.hits === 1
+          ? '#a855f7'
+          : '#9333ea';
     ctx.fillRect(mx + 2, my + 4, 28, 13);
-    ctx.fillStyle = '#c026d3';
+    ctx.fillStyle = flashing
+      ? '#fde047'
+      : m.hits >= 2
+        ? '#f97316'
+        : '#c026d3';
     ctx.fillRect(mx + 5, my + 1, 22, 6);
     // Gifgroene stippen
-    ctx.fillStyle = '#a3e635';
+    ctx.fillStyle = m.hits >= 2 ? '#fde047' : '#a3e635';
     ctx.fillRect(mx + 6, my + 7, 5, 5);
     ctx.fillRect(mx + 19, my + 6, 5, 5);
     ctx.fillRect(mx + 13, my + 3, 5, 4);
+
+    // Visuele schade-puntjes alleen nadat je hem minstens 1x hebt geraakt
+    if (m.hits > 0) {
+      for (let h = 0; h < 3; h++) {
+        ctx.fillStyle = h < 3 - m.hits ? '#f97316' : '#1f2937';
+        ctx.fillRect(mx + 7 + h * 7, my - 7, 5, 4);
+      }
+    }
   });
 
   // 9. Enemies

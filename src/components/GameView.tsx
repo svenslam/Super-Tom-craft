@@ -457,9 +457,7 @@ export const GameView: React.FC = () => {
         addFloatingText(
           player.x + 12,
           player.y - 24,
-          getViewMode3D() === 'third-person'
-            ? '3D THIRD-PERSON!'
-            : '3D FIRST-PERSON!',
+          '✨ VERRASSING!! ✨',
           '#38bdf8',
         );
       } else {
@@ -753,6 +751,31 @@ export const GameView: React.FC = () => {
       spawnParticles(startX, startY, '#fde047', 6);
     };
 
+    const hitPoisonMushroom = (m: PoisonMushroom) => {
+      const mx = m.col * TILE + 16;
+      const my = m.row * TILE + 12;
+      const mz = m.lane * TILE;
+      m.hits += 1;
+      m.hitFlash = 10;
+
+      if (m.hits >= 3) {
+        m.destroyed = true;
+        sfx.tntExplosion();
+        screenShake = 10;
+        score += 150;
+        spawnParticles(mx, my, '#a855f7', 18, mz);
+        spawnParticles(mx, my, '#a3e635', 14, mz);
+        spawnParticles(mx, my, '#f97316', 16, mz);
+        spawnParticles(mx, my, '#fde047', 12, mz);
+        addFloatingText(mx, my - 22, '💥 BOEM! +150', '#fde047');
+      } else {
+        sfx.pickaxeMine();
+        spawnParticles(mx, my, '#c084fc', 10, mz);
+        spawnParticles(mx, my, '#fde047', 6, mz);
+        addFloatingText(mx, my - 18, `🔨 ${m.hits}/3`, '#fde047');
+      }
+    };
+
     const usePickaxeOrInteract = () => {
       if (state !== GAME_STATE.PLAYING) return;
       if (
@@ -767,6 +790,50 @@ export const GameView: React.FC = () => {
       player.swingTimer = 14;
 
       if (is3DMode) {
+        // Check nearby destructible poison mushrooms in front of Tom (works in both 1st & 3rd person)
+        const px = (player.x + player.w / 2) / TILE;
+        const pz = player.z / TILE;
+        const pyFeet = (player.y + player.h) / TILE;
+        const viewMode = getViewMode3D();
+        const fwdX = viewMode === 'third-person' ? 1 : -Math.sin(player.yaw);
+        const fwdZ = viewMode === 'third-person' ? 0 : -Math.cos(player.yaw);
+
+        let targetMushroom: PoisonMushroom | null = null;
+        let bestDist = Infinity;
+        for (const m of poisonMushrooms) {
+          if (m.destroyed) continue;
+          const dx = m.col + 0.5 - px;
+          const dz = m.lane - pz;
+          const dist = Math.hypot(dx, dz);
+          const dot = dx * fwdX + dz * fwdZ;
+          if (
+            dist <= 2.45 &&
+            (dot >= -0.35 || dist <= 1.25) &&
+            Math.abs(pyFeet - (m.row + 1)) <= 1.6 &&
+            dist < bestDist
+          ) {
+            bestDist = dist;
+            targetMushroom = m;
+          }
+        }
+
+        if (targetMushroom) {
+          if (player.pickaxeUses > 0) {
+            hitPoisonMushroom(targetMushroom);
+            player.pickaxeUses--;
+            syncHud();
+          } else {
+            sfx.pickaxeSwing();
+            addFloatingText(
+              player.x + 12,
+              player.y - 12,
+              'ZOEK EEN PICKAXE ⛏️!',
+              '#38bdf8',
+            );
+          }
+          return;
+        }
+
         // First-Person Ray Step from Eye in look direction!
         const eyeX = (player.x + player.w / 2) / TILE;
         const eyeY = LEVEL_ROWS - (player.y + player.h) / TILE + 1.38;
@@ -785,7 +852,7 @@ export const GameView: React.FC = () => {
           const ry = eyeY + dirY * step;
           const rz = eyeZ + dirZ * step;
 
-          // Check 3D Button Pedestal interaction in 3D mode
+          // Check Button Pedestal interaction
           if (
             threeDButton &&
             Math.abs(rx - (threeDButton.col + 0.5)) < 0.85 &&
@@ -853,6 +920,30 @@ export const GameView: React.FC = () => {
           'ZOEK EEN PICKAXE ⛏️!',
           '#38bdf8',
         );
+        return;
+      }
+
+      // Check champignons in 2D mode (lane === 0)
+      const pCenterX = player.x + player.w / 2;
+      const pFeetY = player.y + player.h;
+      let hitMushroom2D: PoisonMushroom | null = null;
+      let bestDist2D = Infinity;
+      for (const m of poisonMushrooms) {
+        if (m.destroyed || m.lane !== 0) continue;
+        const dx = m.col * TILE + 16 - pCenterX;
+        const inFront =
+          player.facing === 1 ? dx >= -10 && dx <= 58 : dx <= 10 && dx >= -58;
+        if (inFront && Math.abs(pFeetY - (m.row + 1) * TILE) <= 38) {
+          if (Math.abs(dx) < bestDist2D) {
+            bestDist2D = Math.abs(dx);
+            hitMushroom2D = m;
+          }
+        }
+      }
+      if (hitMushroom2D) {
+        hitPoisonMushroom(hitMushroom2D);
+        player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
+        syncHud();
         return;
       }
 
@@ -1809,60 +1900,123 @@ export const GameView: React.FC = () => {
           addFloatingText(
             player.x + 12,
             player.y - 24,
-            'TERUG IN 2D! DOOR MET HET SPEL!',
+            'DOOR MET HET AVONTUUR!',
             '#4ade80',
           );
         }
       }
 
-      // Sync HUD when entering/leaving vicinity of 3D button
+      // Sync HUD when entering/leaving vicinity of surprise button
       if (worldTime % 15 === 0) {
         syncHud();
       }
 
-      // --- LEVEL 1 & 2: REDSTONE ACTIVATIE (BRUG, DEUR & KASTEELPOORT) ---
+      // --- LEVEL 1 & 2: REDSTONE ACTIVATIE (DUBBEL VOOR BRUGGEN, ENKEL VOOR KASTEELPOORT) ---
+      const completeRedstoneSystem = (
+        rs: RedstoneSystem,
+        triggerX: number,
+        triggerY: number,
+        message: string,
+      ) => {
+        rs.activated = true;
+        sfx.redstoneSwitch();
+        screenShake = 10;
+        score += 350;
+
+        rs.bridgeCols.forEach((c) => {
+          grid[rs.bridgeRow][c] = 15;
+          spawnParticles(
+            c * TILE + 16,
+            rs.bridgeRow * TILE + 16,
+            '#ef4444',
+            10,
+          );
+        });
+
+        for (let r = rs.doorTopRow; r <= rs.doorBottomRow; r++) {
+          grid[r][rs.doorCol] = 0;
+          spawnParticles(
+            rs.doorCol * TILE + 16,
+            r * TILE + 16,
+            '#fca5a5',
+            8,
+          );
+        }
+
+        addFloatingText(triggerX + 16, triggerY - 24, message, '#fca5a5');
+        syncHud();
+      };
+
       redstoneSystems.forEach((rs) => {
         if (rs.activated) return;
-        const leverX = rs.leverCol * TILE;
-        const leverY = rs.leverRow * TILE;
+        const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
+
+        const l1X = rs.leverCol * TILE;
+        const l1Y = rs.leverRow * TILE;
+        const l1Done = hasSecond ? Boolean(rs.lever1Activated) : rs.activated;
         if (
-          Math.abs(player.x + player.w / 2 - (leverX + 16)) < 26 &&
-          Math.abs(player.y + player.h / 2 - (leverY + 16)) < 32
+          !l1Done &&
+          Math.abs(player.x + player.w / 2 - (l1X + 16)) < 26 &&
+          Math.abs(player.y + player.h / 2 - (l1Y + 16)) < 32
         ) {
-          rs.activated = true;
-          sfx.redstoneSwitch();
-          screenShake = 10;
-          score += 350;
-
-          rs.bridgeCols.forEach((c) => {
-            grid[rs.bridgeRow][c] = 15;
-            spawnParticles(
-              c * TILE + 16,
-              rs.bridgeRow * TILE + 16,
-              '#ef4444',
-              10,
+          rs.lever1Activated = true;
+          if (!hasSecond || rs.lever2Activated) {
+            completeRedstoneSystem(
+              rs,
+              l1X,
+              l1Y,
+              rs.kind === 'castle_gate'
+                ? '⚡ REDSTONE GEACTIVEERD! KASTEELPOORT OPEN!'
+                : '⚡ REDSTONE 2/2! BRUG & DEUR OPEN!',
             );
-          });
-
-          for (let r = rs.doorTopRow; r <= rs.doorBottomRow; r++) {
-            grid[r][rs.doorCol] = 0;
-            spawnParticles(
-              rs.doorCol * TILE + 16,
-              r * TILE + 16,
-              '#fca5a5',
-              8,
+            return;
+          } else {
+            sfx.redstoneSwitch();
+            score += 150;
+            spawnParticles(l1X + 16, l1Y + 16, '#ef4444', 14);
+            addFloatingText(
+              l1X + 16,
+              l1Y - 24,
+              '⚡ 1/2! ACTIVEER NU HOGEROP!',
+              '#fde047',
             );
+            syncHud();
           }
+        }
 
-          addFloatingText(
-            leverX + 16,
-            leverY - 24,
-            rs.kind === 'castle_gate'
-              ? '⚡ REDSTONE GEACTIVEERD! KASTEELPOORT OPEN!'
-              : '⚡ REDSTONE GEACTIVEERD! BRUG & DEUR OPEN!',
-            '#fca5a5',
-          );
-          syncHud();
+        if (
+          hasSecond &&
+          !rs.lever2Activated &&
+          rs.lever2Col !== undefined &&
+          rs.lever2Row !== undefined
+        ) {
+          const l2X = rs.lever2Col * TILE;
+          const l2Y = rs.lever2Row * TILE;
+          if (
+            Math.abs(player.x + player.w / 2 - (l2X + 16)) < 26 &&
+            Math.abs(player.y + player.h / 2 - (l2Y + 16)) < 32
+          ) {
+            rs.lever2Activated = true;
+            if (rs.lever1Activated) {
+              completeRedstoneSystem(
+                rs,
+                l2X,
+                l2Y,
+                '⚡ REDSTONE 2/2! BRUG & DEUR OPEN!',
+              );
+            } else {
+              sfx.redstoneSwitch();
+              score += 150;
+              spawnParticles(l2X + 16, l2Y + 16, '#ef4444', 14);
+              addFloatingText(
+                l2X + 16,
+                l2Y - 24,
+                '⚡ 1/2! ACTIVEER OOK BENEDEN!',
+                '#fde047',
+              );
+              syncHud();
+            }
+          }
         }
       });
 
@@ -2376,8 +2530,10 @@ export const GameView: React.FC = () => {
         }
       });
 
-      // --- GIFTIGE CHAMPIGNONS (1-BLOK OBSTAKELS OP 3-BANEN PAD) ---
+      // --- GIFTIGE CHAMPIGNONS (1-BLOK OBSTAKELS OP 3-BANEN PAD, 3x SLAAN MET PICKAXE!) ---
       poisonMushrooms.forEach((m) => {
+        if (m.hitFlash > 0) m.hitFlash--;
+        if (m.destroyed) return;
         if (!is3DMode && m.lane !== 0) return;
         const mx = m.col * TILE;
         const my = m.row * TILE;
@@ -2394,7 +2550,7 @@ export const GameView: React.FC = () => {
           player.vx = -3.2;
           player.vy = -4.2;
           hurtPlayer(
-            'Bah, een champignon! Dat vindt Tom niet lekker — loop er links of rechts omheen.',
+            'Bah, een champignon! Sla hem 3x kapot met je pickaxe of loop eromheen.',
           );
         }
       });
@@ -2759,8 +2915,7 @@ export const GameView: React.FC = () => {
   );
 
   const show3DToggleBtn =
-    hud.state === GAME_STATE.PLAYING &&
-    (hud.is3DMode || hud.is3DUnlocked || hud.is3DButtonNearby);
+    hud.state === GAME_STATE.PLAYING && (hud.is3DMode || hud.is3DUnlocked);
 
   return (
     <div
@@ -2870,9 +3025,9 @@ export const GameView: React.FC = () => {
                     ? 'border-[#7c2d12] bg-[#ea580c] hover:bg-[#f97316]'
                     : 'border-[#0c4a6e] bg-[#0284c7] hover:bg-[#0ea5e9]'
                 }`}
-                title="Wissel tussen 2D en 3D First-Person (Toets V)"
+                title="Wissel van perspectief (Toets V)"
               >
-                {hud.is3DMode ? '2D WEERGAVE' : '3D'}
+                {hud.is3DMode ? 'ZIJAANZICHT' : 'VERRASSING'}
               </button>
             )}
             <button
@@ -3002,7 +3157,7 @@ export const GameView: React.FC = () => {
           </div>
         )}
 
-      {/* Collapsible 3D Showcase Controls Bottom Dock (Zero viewport occlusion) */}
+      {/* Collapsible Surprise Controls Bottom Dock (Zero viewport occlusion) */}
       {hud.is3DMode && hud.state === GAME_STATE.PLAYING && (
         <div
           className={`pointer-events-auto fixed bottom-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center transition-transform duration-200 ${
@@ -3013,24 +3168,20 @@ export const GameView: React.FC = () => {
             onClick={() => setDockCollapsed((c) => !c)}
             className="mb-1 cursor-pointer rounded-t border-2 border-[#4b5563] bg-[#111827]/95 px-3 py-0.5 text-[11px] font-bold text-[#fde047]"
           >
-            {dockCollapsed ? '▴ Toon 3D Besturing (H)' : '▾ Verberg (H)'}
+            {dockCollapsed ? '▴ Toon Besturing (H)' : '▾ Verberg (H)'}
           </button>
           <div className="flex flex-wrap items-center justify-center gap-3 rounded-lg border-2 border-[#4b5563] bg-[#111827]/95 px-4 py-2 text-xs font-bold text-slate-100 shadow-lg whitespace-nowrap">
-            <span className="text-[#38bdf8]">
-              {hud.viewMode3D === 'third-person'
-                ? 'THIRD-PERSON 3D'
-                : 'FIRST-PERSON 3D'}
-            </span>
+            <span className="text-[#38bdf8]">VERRASSINGS-MODUS</span>
             <span className="text-slate-500">·</span>
             <span>
               {hud.viewMode3D === 'third-person'
-                ? 'WASD / Pijlen: Ontwijk de champignons'
-                : 'W/▲ Vooruit • A/D of ◀/▶: Loop om champignons heen'}
+                ? 'WASD / Pijlen: Loop • E/X: Sla champignons (3x)'
+                : 'W/▲ Vooruit • A/D of ◀/▶: Stuur • E/X: Sla champignons (3x)'}
             </span>
             <span className="text-slate-500">·</span>
             <span>Spatie: Springen</span>
             <span className="text-slate-500">·</span>
-            <span className="text-[#4ade80]">Groene 2D Poort: Terug naar 2D</span>
+            <span className="text-[#4ade80]">Groene Poort: Verder met het level</span>
           </div>
         </div>
       )}
@@ -3043,7 +3194,7 @@ export const GameView: React.FC = () => {
               SUPER TOM CRAFT
             </div>
             <div className="mb-3.5 text-sm font-black uppercase text-[#15803d] sm:text-lg">
-              Sinterklaas Editie • 2 Werelden + 3D Showcase!
+              Sinterklaas Editie • 2 Werelden vol Avontuur!
             </div>
             <div className="mb-3.5 flex flex-col items-center gap-3 rounded-md border-[3px] border-[#6b7280] bg-[#e5e7eb] p-3 text-left sm:flex-row">
               <img
@@ -3055,9 +3206,9 @@ export const GameView: React.FC = () => {
               <p className="text-sm leading-relaxed text-[#111827]">
                 Fiets eerst in het donker van <strong>Schagen</strong> naar{' '}
                 <strong>BEJO Heerhugowaard</strong>, vind daarna de 4 letters{' '}
-                <strong>B - E - J - O</strong>, hak rotsblokken met je{' '}
-                <strong>Diamanten Pickaxe ⛏️</strong>, en beleef de 3D-bruggen
-                om uiteindelijk Isa te redden!
+                <strong>B - E - J - O</strong>, hak rotsblokken en champignons met je{' '}
+                <strong>Diamanten Pickaxe ⛏️</strong>, activeer de Redstone-bruggen
+                en red uiteindelijk Isa!
               </p>
             </div>
             <div className="mb-4 text-xs font-bold leading-relaxed text-[#374151] sm:text-sm">
