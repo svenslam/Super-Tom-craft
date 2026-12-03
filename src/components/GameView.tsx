@@ -18,6 +18,7 @@ import {
   ForkliftState,
   GAME_STATE,
   GhastBoss,
+  HealCheckpoint,
   HudSnapshot,
   IntroObstacleKind,
   IntroState,
@@ -182,6 +183,8 @@ export const GameView: React.FC = () => {
     let isaCutscene: IsaCutscene | null = null;
     let finalBattle: FinalBattleState | null = null;
     let forklift: ForkliftState | null = null;
+    let healPoint: HealCheckpoint | null = null;
+    let bossCheckpointReached = false;
 
     const INTRO_SCHEDULE: Array<{
       meter: number;
@@ -444,9 +447,17 @@ export const GameView: React.FC = () => {
           celebrateTimer: 0,
           flowers: [],
         };
+        healPoint = {
+          col: 169,
+          row: 12,
+          activated: false,
+          pulseTimer: 0,
+        };
       } else {
         forklift = null;
+        healPoint = null;
       }
+      bossCheckpointReached = false;
     };
 
     const resetPlayerToSpawn = () => {
@@ -1485,8 +1496,8 @@ export const GameView: React.FC = () => {
               isaCutscene.speechText = 'OH NEE! EEN GHAST! HELP!!';
               screenShake = 8;
               addFloatingText(
-                player.x + 12,
-                player.y - 20,
+                player.x - 10,
+                player.y - 24,
                 '❗ ISA!!',
                 '#ef4444',
               );
@@ -1943,7 +1954,7 @@ export const GameView: React.FC = () => {
         finalBattle?.started &&
         !finalBattle.defeated
       ) {
-        const arenaMinX = 167.5 * TILE;
+        const arenaMinX = 168.5 * TILE;
         const arenaMaxX = (LEVEL_COLS - 2) * TILE - player.w;
         if (player.x < arenaMinX) {
           player.x = arenaMinX;
@@ -2097,20 +2108,50 @@ export const GameView: React.FC = () => {
         );
       }
 
+      // --- LEVEL 2 HERSTELPUNT NET VOOR DE EINDSTRIJD ---
+      if (currentLevel === 2 && healPoint && !healPoint.activated) {
+        const hx = healPoint.col * TILE + 16;
+        const hy = healPoint.row * TILE + 16;
+        if (
+          Math.abs(player.x + player.w / 2 - hx) < 28 &&
+          Math.abs(player.y + player.h / 2 - hy) < 40
+        ) {
+          healPoint.activated = true;
+          bossCheckpointReached = true;
+          lives = 3;
+          player.poweredUp = true;
+          checkpoint.x = healPoint.col * TILE;
+          checkpoint.y = (healPoint.row - 2) * TILE;
+          checkpoint.activated = true;
+          sfx.powerupCollect();
+          sfx.checkpoint();
+          spawnParticles(hx, hy - 8, '#fb7185', 22);
+          spawnParticles(hx, hy - 8, '#4ade80', 18);
+          addFloatingText(
+            hx,
+            hy - 44,
+            '❤️ HERSTELPUNT! VOLLE HARTJES & SCHILD!',
+            '#4ade80',
+          );
+          syncHud();
+        }
+      }
+
       // --- LEVEL 2 EINDSTRIJD TRIGGER (OM ISA TE BEVRIJDEN!) ---
       if (
         currentLevel === 2 &&
         finalBattle &&
         !finalBattle.started &&
         allLettersCollected() &&
-        player.x >= 168 * TILE
+        player.x >= 170.2 * TILE
       ) {
         finalBattle.started = true;
         finalBattle.firePowerUnlocked = true;
         finalBattle.speechText = 'PAS OP TOM! SCHIET VUURBALLEN!';
-        checkpoint.x = 168 * TILE;
-        checkpoint.y = 11 * TILE;
+        checkpoint.x = 169 * TILE;
+        checkpoint.y = 10 * TILE;
         checkpoint.activated = true;
+        bossCheckpointReached = true;
         sfx.bossBattleStart();
         screenShake = 14;
         spawnParticles(player.x + 12, player.y + 15, '#f97316', 22);
@@ -3033,6 +3074,39 @@ export const GameView: React.FC = () => {
       pedalTap,
       retryLevel: () => {
         is3DMode = false;
+        if (
+          currentLevel === 2 &&
+          bossCheckpointReached &&
+          finalBattle &&
+          !finalBattle.defeated
+        ) {
+          sfx.unlock();
+          sfx.startBgm();
+          lives = 3;
+          player.poweredUp = true;
+          fireballs = [];
+          finalBattle.started = false;
+          finalBattle.hp = finalBattle.maxHp;
+          finalBattle.hitFlash = 0;
+          finalBattle.shootTimer = 70;
+          finalBattle.firePowerUnlocked = false;
+          finalBattle.fireCooldown = 0;
+          finalBattle.speechText = 'TOM! HELP ME!!';
+          finalBattle.tomSpeechText = null;
+          checkpoint.x = 169 * TILE;
+          checkpoint.y = 10 * TILE;
+          checkpoint.activated = true;
+          state = GAME_STATE.PLAYING;
+          resetPlayerToSpawn();
+          addFloatingText(
+            player.x + 16,
+            player.y - 26,
+            '❤️ HERSTELPUNT! OPNIEUW KLAAR!',
+            '#4ade80',
+          );
+          syncHud();
+          return;
+        }
         startLevel(currentLevel, false);
       },
       nextLevel: () => {
@@ -3139,6 +3213,7 @@ export const GameView: React.FC = () => {
           isaCutscene,
           finalBattle,
           forklift,
+          healPoint,
           checkpoint,
           flagGoal,
           castleDoor,

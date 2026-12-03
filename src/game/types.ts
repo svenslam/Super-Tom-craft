@@ -297,6 +297,13 @@ export interface ForkliftState {
   flowers: HopperFlower[];
 }
 
+export interface HealCheckpoint {
+  col: number;
+  row: number;
+  activated: boolean;
+  pulseTimer: number;
+}
+
 export type IntroObstacleKind =
   | 'boomstam'
   | 'sinterklaas'
