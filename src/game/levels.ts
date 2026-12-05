@@ -8,6 +8,7 @@ import {
   LEVEL_ROWS,
   LetterItem,
   LetterKey,
+  MinecraftChicken,
   PORTAL_2D_COL,
   PickaxeItem,
   PoisonMushroom,
@@ -27,6 +28,7 @@ export interface BuiltLevel {
   slimeballs: SlimeballItem[];
   pickaxeItems: PickaxeItem[];
   enemies: EnemyEntity[];
+  chickens: MinecraftChicken[];
   poisonMushrooms: PoisonMushroom[];
   redstoneSystems: RedstoneSystem[];
   secretPipeSystem: SecretPipeSystem | null;
@@ -69,6 +71,8 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   const slimeballs: SlimeballItem[] = [];
   const pickaxeItems: PickaxeItem[] = [];
   const enemies: EnemyEntity[] = [];
+  const chickens: MinecraftChicken[] = [];
+  let nextChickenId = 1;
   const poisonMushrooms: PoisonMushroom[] = [];
   let nextMushroomId = 1;
   const redstoneSystems: RedstoneSystem[] = [];
@@ -182,6 +186,22 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       hits: 0,
       destroyed: false,
       hitFlash: 0,
+    });
+  };
+
+  const addChicken = (col: number, minCol: number, maxCol: number) => {
+    const dir = nextChickenId % 2 === 0 ? -1 : 1;
+    chickens.push({
+      id: nextChickenId++,
+      x: col * TILE,
+      y: 13 * TILE - 22,
+      vx: dir * 0.65,
+      vy: 0,
+      minX: minCol * TILE,
+      maxX: maxCol * TILE,
+      facing: dir as 1 | -1,
+      animTimer: Math.random() * 8,
+      eggTimer: 90 + Math.floor(Math.random() * 90),
     });
   };
 
@@ -406,6 +426,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
 
     addSlimeballItem(43 * TILE + 6, 5 * TILE + 6, 0);
     addSlimeballItem(150 * TILE + 6, 7 * TILE + 6, 0);
+
+    // Minecraft kippen die rondscharrelen en af en toe een ei leggen
+    addChicken(9, 6, 13);
+    addChicken(33, 31.5, 35);
+    addChicken(59, 56, 63);
+    addChicken(134, 131, 136.5);
   } else {
     // =====================================================================
     // LEVEL 2: DE NETHER SINTERKLAAS-WERELD (+ 3D THIRD-PERSON ZONE!)
@@ -504,7 +530,10 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     for (const c of [85, 86, 87, 97, 98, 111, 112]) {
       addDiamond(c, 12);
     }
-    for (const c of [100, 101, 115, 116]) {
+    for (const c of [100, 101]) {
+      addDiamond(c, 9);
+    }
+    for (const c of [115, 116]) {
       addDiamond(c, 10);
     }
     // Letter J verpakt als Sinterklaas-cadeautje langs het heftruck-traject!
@@ -614,6 +643,11 @@ export function buildLevelData(levelNum: number): BuiltLevel {
 
     addSlimeballItem(39 * TILE + 6, 5 * TILE + 6, 0);
     addSlimeballItem(147 * TILE + 6, 8 * TILE + 6, 0);
+
+    // Enkele Minecraft kippen op veilige plekken in Level 2
+    addChicken(8, 5, 12);
+    addChicken(72, 69, 76);
+    addChicken(148, 146, 150.5);
   }
 
   return {
@@ -624,6 +658,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     slimeballs,
     pickaxeItems,
     enemies,
+    chickens,
     poisonMushrooms,
     redstoneSystems,
     secretPipeSystem,

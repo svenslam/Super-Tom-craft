@@ -1,6 +1,8 @@
 import { getPixelTextures } from './textures';
 import {
+  BabyChick,
   BlockBounce,
+  ChickenEgg,
   DiamondItem,
   EnemyEntity,
   FinalBattleState,
@@ -14,6 +16,7 @@ import {
   LEVEL_COLS,
   LEVEL_ROWS,
   LetterItem,
+  MinecraftChicken,
   ParticleEntity,
   PickaxeItem,
   PlayerState,
@@ -43,6 +46,9 @@ export interface Render2DState {
   letterItems: LetterItem[];
   powerups: PowerupItem[];
   enemies: EnemyEntity[];
+  chickens: MinecraftChicken[];
+  chickenEggs: ChickenEgg[];
+  babyChicks: BabyChick[];
   poisonMushrooms: PoisonMushroom[];
   fireballs: FireballEntity[];
   ghastBoss: GhastBoss | null;
@@ -54,6 +60,7 @@ export interface Render2DState {
   finalBattle: FinalBattleState | null;
   forklift: ForkliftState | null;
   healPoint: HealCheckpoint | null;
+  slowMoIntensity: number;
   checkpoint: { x: number; y: number; activated: boolean };
   flagGoal: {
     x: number;
@@ -901,8 +908,22 @@ export function render2DScene(
 
     if (en.type === 'creeper') {
       if (!en.alive) {
-        ctx.fillStyle = '#15803d';
-        ctx.fillRect(ex, en.y + 20, 28, 10);
+        const progress = Math.max(0, Math.min(1, 1 - en.squishedTimer / 22));
+        const radius = 12 + progress * 32;
+        const alpha = Math.max(0, 1 - progress);
+        ctx.save();
+        ctx.strokeStyle = `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(ex + 14, en.y + 15, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(249, 115, 22, ${(alpha * 0.55).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ex + 14, en.y + 15, radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.7).toFixed(2)})`;
+        ctx.fillRect(ex + 8, en.y + 9, 12, 12);
+        ctx.restore();
         return;
       }
       const bob = Math.abs(Math.sin(en.animTimer)) * 2;
@@ -964,6 +985,81 @@ export function render2DScene(
       ctx.fillStyle = '#64748b';
       ctx.fillRect(cx + 11, cy + 10, 2, 2);
     };
+
+    // Hindernis 1: Slagboom-poort (til de kist OMHOOG om de sensor vrij te maken!)
+    const g1x = Math.floor(fl.barrierCol * TILE - cameraX);
+    const groundY = 13 * TILE;
+    if (g1x >= -100 && g1x <= logicalWidth + 100) {
+      const gateOpen = fl.forkHeight >= 60 && fl.chestState === 'carried';
+      // Stalen poortpalen + hoogtesensor
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(g1x - 4, groundY - 120, 8, 120);
+      ctx.fillRect(g1x + 28, groundY - 120, 8, 120);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(g1x - 6, groundY - 126, 44, 10);
+      // Optische hoogtesensor lamp
+      ctx.fillStyle = gateOpen ? '#4ade80' : '#ef4444';
+      ctx.fillRect(g1x + 10, groundY - 124, 12, 6);
+
+      if (!gateOpen) {
+        // Gesloten slagboom onderin: blokkeert lage kist/heftruck!
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(g1x - 2, groundY - 58, 36, 12);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(g1x + 2, groundY - 58, 8, 12);
+        ctx.fillRect(g1x + 18, groundY - 58, 8, 12);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.fillRect(g1x + 2, groundY - 46, 28, 46);
+      } else {
+        // Slagboom omhooggeklapt!
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(g1x + 28, groundY - 98, 10, 42);
+      }
+
+      const bob = Math.sin(worldTime * 0.14) * 3;
+      ctx.font = '900 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = gateOpen ? '#4ade80' : '#fde047';
+      ctx.fillText(
+        gateOpen ? '✅ HOOG! RIJD DOOR!' : '⬆️ TIL KIST OMHOOG!',
+        g1x + 16,
+        groundY - 134 + bob,
+      );
+    }
+
+    // Hindernis 2: Lage Stalen Tunnelbalk (laat de kist & vork OMLAAG zakken om eronderdoor te passen!)
+    const g2x = Math.floor((fl.overheadCol - 1) * TILE - cameraX);
+    if (g2x >= -140 && g2x <= logicalWidth + 140) {
+      const beamBottom = groundY - 68; // y = 348 (cabine is 57px hoog, dus 11px ruimte als vork <= 24!)
+      const lowEnough = fl.forkHeight <= 24;
+      // Stalen dragers vanaf het plafond
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(g2x, 0, TILE * 3, beamBottom);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(g2x + 6, 8, TILE * 3 - 12, beamBottom - 20);
+      // Geel/zwarte gevarenbalk onderaan
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(g2x, beamBottom - 12, TILE * 3, 12);
+      ctx.fillStyle = '#111827';
+      for (let sIdx = 0; sIdx < 6; sIdx++) {
+        ctx.fillRect(g2x + sIdx * 16, beamBottom - 12, 8, 12);
+      }
+      ctx.strokeStyle = lowEnough ? '#4ade80' : '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(g2x, beamBottom - 12, TILE * 3, 12);
+
+      // Bordje op de balk
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(g2x + 6, beamBottom - 40, TILE * 3 - 12, 22);
+      ctx.font = '900 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = lowEnough ? '#4ade80' : '#fca5a5';
+      ctx.fillText(
+        lowEnough ? '✅ PAST ONDERDOOR!' : '⬇️ VORK OMLAAG!',
+        g2x + (TILE * 3) / 2,
+        beamBottom - 25,
+      );
+    }
 
     // Hoge Hopper constructie (kolom 121, hoog boven de grond!)
     const hx = Math.floor(fl.hopperCol * TILE - cameraX);
@@ -1184,6 +1280,91 @@ export function render2DScene(
       ctx.restore();
     });
   }
+
+  // 9c. Minecraft Kippen, Eieren & Rennende Kuikens!
+  s.chickenEggs.forEach((egg) => {
+    if (egg.hatched) return;
+    const ex = Math.floor(egg.x - cameraX);
+    if (ex < -30 || ex > logicalWidth + 30) return;
+    const wobble =
+      egg.hatchTimer < 26 ? Math.sin(worldTime * 0.9) * 2.2 : 0;
+    const ey = Math.floor(egg.y);
+    ctx.save();
+    ctx.translate(ex + 5, ey + 6);
+    ctx.rotate(wobble * 0.14);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-4, -5, 8, 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-3, -6, 6, 11);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-2, 1, 4, 3);
+    if (egg.hatchTimer < 22) {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-2, -1, 4, 1);
+      ctx.fillRect(0, 0, 2, 2);
+    }
+    ctx.restore();
+  });
+
+  s.chickens.forEach((ch) => {
+    const cx = Math.floor(ch.x - cameraX);
+    if (cx < -40 || cx > logicalWidth + 40) return;
+    const bob = Math.abs(Math.sin(ch.animTimer)) * 1.5;
+    const cy = Math.floor(ch.y - bob);
+    ctx.save();
+    ctx.translate(cx + 12, cy + 11);
+    ctx.scale(ch.facing, 1);
+    // Pootjes
+    const legMove = Math.sin(ch.animTimer * 1.8) * 2;
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-4 + legMove, 6, 2, 5);
+    ctx.fillRect(2 - legMove, 6, 2, 5);
+    // Wit bloklijf + vleugel
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-8, -2, 14, 9);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-5, 0, 8, 5);
+    // Kop
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(1, -9, 8, 8);
+    // Rode kam & lelletje
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(3, -11, 4, 2);
+    ctx.fillRect(6, -3, 3, 3);
+    // Oranje snavel & oog
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(9, -6, 4, 3);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(6, -7, 2, 2);
+    ctx.restore();
+  });
+
+  s.babyChicks.forEach((chick) => {
+    const bx = Math.floor(chick.x - cameraX);
+    if (bx < -30 || bx > logicalWidth + 30) return;
+    const by = Math.floor(chick.y);
+    ctx.save();
+    ctx.translate(bx + 7, by + 7);
+    ctx.scale(chick.facing, 1);
+    // Snelle pootjes
+    const run = Math.sin(chick.animTimer * 2.8) * 2.5;
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(-2 + run, 4, 2, 3);
+    ctx.fillRect(1 - run, 4, 2, 3);
+    // Schattig geel kuikenlijf + wapperend vleugeltje
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-5, -2, 9, 6);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-3, -1 + Math.sin(chick.animTimer * 3) * 1.5, 5, 3);
+    // Kopje + snaveltje
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(0, -7, 6, 6);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(6, -4, 3, 2);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(4, -5, 1.5, 1.5);
+    ctx.restore();
+  });
 
   // 10. Player (hidden when driving inside the forklift cab)
   if (s.state !== GAME_STATE.VICTORY && !s.forklift?.active) {
@@ -1661,6 +1842,8 @@ export function render2DScene(
   }
 
   // 10d. Fireballs (rendered above castle door & characters)
+  const playerCx = s.player.x + s.player.w / 2;
+  const playerCy = s.player.y + s.player.h / 2;
   s.fireballs.forEach((fb) => {
     const fx = Math.floor(fb.x - cameraX);
     const fy = Math.floor(fb.y);
@@ -1674,6 +1857,16 @@ export function render2DScene(
       ctx.fillStyle = '#fef9c3';
       ctx.fillRect(fx - 2, fy - 2, 4, 4);
     } else {
+      if (
+        s.slowMoIntensity > 0.08 &&
+        Math.hypot(fb.x - playerCx, fb.y - playerCy) < 105
+      ) {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.55 + Math.sin(worldTime * 0.4) * 0.3).toFixed(2)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 16 + Math.sin(worldTime * 0.35) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(fx - 8, fy - 8, 16, 16);
       ctx.fillStyle = '#fde047';
@@ -1917,6 +2110,42 @@ export function render2DScene(
         ctx.restore();
       }
     }
+  }
+
+  // Slow-Motion Bullet-Time vignette & melding tijdens gevaar in de eindstrijd
+  if (s.slowMoIntensity > 0.05) {
+    const slowGrad = ctx.createRadialGradient(
+      logicalWidth / 2,
+      logicalHeight / 2,
+      logicalHeight * 0.28,
+      logicalWidth / 2,
+      logicalHeight / 2,
+      logicalWidth * 0.7,
+    );
+    slowGrad.addColorStop(0, 'rgba(14, 165, 233, 0)');
+    slowGrad.addColorStop(
+      1,
+      `rgba(14, 116, 144, ${(0.45 * s.slowMoIntensity).toFixed(2)})`,
+    );
+    ctx.fillStyle = slowGrad;
+    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, s.slowMoIntensity * 1.4);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(logicalWidth / 2 - 145, 98, 290, 22);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(logicalWidth / 2 - 145, 98, 290, 22);
+    ctx.font = '900 11px "Courier New", monospace';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      '⏱️ SLOW MOTION! ONTWIJK OF SCHIET TERUG!',
+      logicalWidth / 2,
+      113,
+    );
+    ctx.restore();
   }
 
   // Cinema 2.39:1 letterbox balken tijdens eindscènes

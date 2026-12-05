@@ -7,8 +7,10 @@ import { ThreeWorldRenderer } from '../game/threeWorld';
 import {
   BASE_HEIGHT,
   BLOCKADE_COL,
+  BabyChick,
   BlockBounce,
   CASTLE_DOOR_COL,
+  ChickenEgg,
   DiamondItem,
   EnemyEntity,
   FLAG_GOAL_COL,
@@ -28,6 +30,7 @@ import {
   LEVEL_WIDTH,
   LetterItem,
   LetterKey,
+  MinecraftChicken,
   ParticleEntity,
   PickaxeItem,
   PlayerState,
@@ -158,6 +161,11 @@ export const GameView: React.FC = () => {
     let slimeballs: SlimeballItem[] = [];
     let pickaxeItems: PickaxeItem[] = [];
     let enemies: EnemyEntity[] = [];
+    let chickens: MinecraftChicken[] = [];
+    let chickenEggs: ChickenEgg[] = [];
+    let babyChicks: BabyChick[] = [];
+    let nextEggId = 1;
+    let nextChickId = 1;
     let poisonMushrooms: PoisonMushroom[] = [];
     let fireballs: FireballEntity[] = [];
     let nextFireballId = 1;
@@ -185,6 +193,9 @@ export const GameView: React.FC = () => {
     let forklift: ForkliftState | null = null;
     let healPoint: HealCheckpoint | null = null;
     let bossCheckpointReached = false;
+    let slowMoFactor = 1;
+    let slowMoStepAcc = 0;
+    let slowMoSoundCooldown = 0;
 
     const INTRO_SCHEDULE: Array<{
       meter: number;
@@ -354,12 +365,18 @@ export const GameView: React.FC = () => {
       slimeballs = built.slimeballs;
       pickaxeItems = built.pickaxeItems;
       enemies = built.enemies;
+      chickens = built.chickens;
+      chickenEggs = [];
+      babyChicks = [];
       poisonMushrooms = built.poisonMushrooms;
       redstoneSystems = built.redstoneSystems;
       secretPipeSystem = built.secretPipeSystem;
       ghastBoss = built.ghastBoss;
       threeDButton = built.threeDButton;
       return2DPortal = built.return2DPortal;
+      slowMoFactor = 1;
+      slowMoStepAcc = 0;
+      slowMoSoundCooldown = 0;
 
       letterItems = built.initialLetterItems;
       collectedLetters = { B: false, E: false, J: false, O: false };
@@ -442,6 +459,8 @@ export const GameView: React.FC = () => {
           chestCol: 92,
           chestRow: 12,
           chestState: 'ground',
+          barrierCol: 100,
+          overheadCol: 111,
           hopperCol: 121,
           hopperRow: 7,
           celebrateTimer: 0,
@@ -1124,8 +1143,35 @@ export const GameView: React.FC = () => {
       if (player.swingTimer > 0) player.swingTimer--;
       if (button3DCooldown > 0) button3DCooldown--;
       if (portal2DCooldown > 0) portal2DCooldown--;
+      if (slowMoSoundCooldown > 0) slowMoSoundCooldown--;
       if (transitionAlpha < 1) {
         transitionAlpha = Math.min(1, transitionAlpha + 0.025);
+      }
+
+      if (
+        state === GAME_STATE.PLAYING &&
+        currentLevel === 2 &&
+        finalBattle?.started &&
+        !finalBattle.defeated &&
+        !forklift?.active
+      ) {
+        const pCx = player.x + player.w / 2;
+        const pCy = player.y + player.h / 2;
+        let minDangerDist = Infinity;
+        for (const fb of fireballs) {
+          if (fb.fromPlayer || fb.life <= 0) continue;
+          const d = Math.hypot(fb.x - pCx, fb.y - pCy);
+          if (d < minDangerDist) minDangerDist = d;
+        }
+        const targetSlow = minDangerDist < 95 ? 0.3 : 1.0;
+        if (targetSlow < 0.5 && slowMoFactor > 0.72 && slowMoSoundCooldown <= 0) {
+          sfx.slowMoEnter();
+          slowMoSoundCooldown = 45;
+        }
+        slowMoFactor += (targetSlow - slowMoFactor) * 0.28;
+      } else {
+        slowMoFactor = 1;
+        slowMoStepAcc = 0;
       }
 
       if (state === GAME_STATE.INTRO) {
@@ -1602,6 +1648,16 @@ export const GameView: React.FC = () => {
 
       if (state !== GAME_STATE.PLAYING) return;
 
+      if (slowMoFactor < 0.92) {
+        slowMoStepAcc += slowMoFactor;
+        if (slowMoStepAcc < 1) {
+          return;
+        }
+        slowMoStepAcc -= 1;
+      } else {
+        slowMoStepAcc = 0;
+      }
+
       // --- PLAYER PHYSICS (Unified 2D + 3D First-Person) ---
       const ACCEL = 0.6;
       const FRICTION = 0.82;
@@ -1731,6 +1787,7 @@ export const GameView: React.FC = () => {
             if (Math.abs(forklift.vx) < 0.08) forklift.vx = 0;
           }
 
+          const prevFlX = forklift.x;
           forklift.x = Math.max(
             79 * TILE,
             Math.min(124 * TILE, forklift.x + forklift.vx),
@@ -1745,6 +1802,73 @@ export const GameView: React.FC = () => {
           }
           if (keys.down) {
             forklift.forkHeight = Math.max(0, forklift.forkHeight - 2.5);
+          }
+
+          // Hindernis 1 (col 100): Kist OMHOOG tillen (> 60) voor de slagboom-sensor!
+          const spanLeft =
+            forklift.facing === -1 ? forklift.x - 19 : forklift.x;
+          const spanRight =
+            forklift.facing === 1 ? forklift.x + 67 : forklift.x + 42;
+          const barrierX1 = forklift.barrierCol * TILE;
+          const barrierX2 = (forklift.barrierCol + 1) * TILE;
+          const gate1Open =
+            (forklift.chestState === 'carried' && forklift.forkHeight >= 60) ||
+            forklift.chestState === 'in_hopper';
+
+          if (!gate1Open && spanRight > barrierX1 && spanLeft < barrierX2) {
+            if (prevFlX <= barrierX1 - 20) {
+              forklift.x =
+                barrierX1 - (forklift.facing === 1 ? 67 : 42);
+            } else {
+              forklift.x =
+                barrierX2 + (forklift.facing === -1 ? 19 : 0);
+            }
+            forklift.vx = 0;
+            if (worldTime % 45 === 0) {
+              addFloatingText(
+                barrierX1 + 16,
+                forklift.y - 110,
+                forklift.chestState === 'ground'
+                  ? '📦 PAK EERST DE KIST OP!'
+                  : '⬆️ TIL DE KIST OMHOOG!',
+                '#fde047',
+              );
+            }
+          }
+
+          // Hindernis 2 (cols 110..112): Vork & kist OMLAAG (<= 24) onder de lage stalen tunnelbalk!
+          const overheadX1 = (forklift.overheadCol - 1) * TILE;
+          const overheadX2 = (forklift.overheadCol + 2) * TILE;
+          const curSpanLeft =
+            forklift.facing === -1 ? forklift.x - 19 : forklift.x;
+          const curSpanRight =
+            forklift.facing === 1 ? forklift.x + 67 : forklift.x + 42;
+          if (curSpanRight > overheadX1 && curSpanLeft < overheadX2) {
+            if (forklift.forkHeight > 24) {
+              const prevSpanRight =
+                forklift.facing === 1 ? prevFlX + 67 : prevFlX + 42;
+              const prevSpanLeft =
+                forklift.facing === -1 ? prevFlX - 19 : prevFlX;
+              if (prevSpanRight <= overheadX1 + 6) {
+                forklift.x =
+                  overheadX1 - (forklift.facing === 1 ? 67 : 42);
+                forklift.vx = 0;
+              } else if (prevSpanLeft >= overheadX2 - 6) {
+                forklift.x =
+                  overheadX2 + (forklift.facing === -1 ? 19 : 0);
+                forklift.vx = 0;
+              } else {
+                forklift.forkHeight = 24;
+              }
+              if (worldTime % 45 === 0) {
+                addFloatingText(
+                  forklift.overheadCol * TILE + 16,
+                  forklift.y - 102,
+                  '⬇️ LAAT DE KIST & VORK ZAKKEN!',
+                  '#fca5a5',
+                );
+              }
+            }
           }
 
           player.x = forklift.x + 12;
@@ -2545,7 +2669,7 @@ export const GameView: React.FC = () => {
             return;
           }
 
-          // Raak eventuele kleine vijanden
+          // Raak eventuele kleine vijanden (Creepers ontploffen!)
           enemies.forEach((en) => {
             if (!en.alive || fb.life <= 0) return;
             if (
@@ -2556,10 +2680,20 @@ export const GameView: React.FC = () => {
             ) {
               fb.life = 0;
               en.alive = false;
-              en.squishedTimer = 20;
               score += 150;
-              sfx.stompEnemy();
-              spawnParticles(en.x + 14, en.y + 14, '#f97316', 12);
+              if (en.type === 'creeper') {
+                en.squishedTimer = 22;
+                sfx.creeperExplosion();
+                screenShake = Math.max(screenShake, 10);
+                spawnParticles(en.x + 14, en.y + 14, '#f97316', 14, en.z);
+                spawnParticles(en.x + 14, en.y + 14, '#fde047', 12, en.z);
+                spawnParticles(en.x + 14, en.y + 14, '#22c55e', 14, en.z);
+                addFloatingText(en.x + 14, en.y - 12, '💥 BOEM! +150', '#fde047');
+              } else {
+                en.squishedTimer = 20;
+                sfx.stompEnemy();
+                spawnParticles(en.x + 14, en.y + 14, '#f97316', 12, en.z);
+              }
               syncHud();
             }
           });
@@ -2807,20 +2941,28 @@ export const GameView: React.FC = () => {
           const playerBottomPrev = player.y - player.vy + player.h;
           if (player.vy > 0 && playerBottomPrev <= en.y + 15) {
             en.alive = false;
-            en.squishedTimer = 25;
             player.vy = -9.2;
             score += 150;
-            sfx.stompEnemy();
-            spawnParticles(
-              en.x + 14,
-              en.y + 14,
-              en.type === 'creeper' ? '#22c55e' : '#4ade80',
-              12,
-              en.z,
-            );
-            addFloatingText(en.x, en.y - 10, '+150', '#86efac');
+            if (en.type === 'creeper') {
+              en.squishedTimer = 22;
+              sfx.creeperExplosion();
+              screenShake = Math.max(screenShake, 10);
+              spawnParticles(en.x + 14, en.y + 14, '#f97316', 14, en.z);
+              spawnParticles(en.x + 14, en.y + 14, '#fde047', 12, en.z);
+              spawnParticles(en.x + 14, en.y + 14, '#22c55e', 14, en.z);
+              addFloatingText(en.x + 14, en.y - 12, '💥 BOEM! +150', '#fde047');
+            } else {
+              en.squishedTimer = 25;
+              sfx.stompEnemy();
+              spawnParticles(
+                en.x + 14,
+                en.y + 14,
+                '#4ade80',
+                12,
+                en.z,
+              );
+              addFloatingText(en.x, en.y - 10, '+150', '#86efac');
 
-            if (en.type === 'slime') {
               slimeballs.push({
                 x: en.x + 4,
                 y: en.y,
@@ -2876,6 +3018,113 @@ export const GameView: React.FC = () => {
         triggerVictorySequence();
       }
       }
+
+      // --- MINECRAFT KIPPEN, EIEREN & RENNENDE KUIKENS ---
+      chickens.forEach((ch) => {
+        const nearPlayer = Math.abs(ch.x - player.x) < logicalWidth * 1.15;
+        ch.animTimer += 0.16;
+        ch.x += ch.vx;
+        if (ch.x <= ch.minX) {
+          ch.x = ch.minX;
+          ch.vx = Math.abs(ch.vx);
+          ch.facing = 1;
+        } else if (ch.x >= ch.maxX) {
+          ch.x = ch.maxX;
+          ch.vx = -Math.abs(ch.vx);
+          ch.facing = -1;
+        }
+
+        const groundTop = 13 * TILE - 22;
+        if (ch.y >= groundTop && Math.random() < 0.01) {
+          ch.vy = -3.2;
+        }
+        ch.vy += 0.35;
+        ch.y += ch.vy;
+        if (ch.y >= groundTop) {
+          ch.y = groundTop;
+          ch.vy = 0;
+        }
+
+        if (nearPlayer) {
+          ch.eggTimer--;
+          if (ch.eggTimer <= 0) {
+            ch.eggTimer = 200 + Math.floor(Math.random() * 140);
+            ch.vy = -3.5;
+            chickenEggs.push({
+              id: nextEggId++,
+              x: ch.x + (ch.facing === 1 ? 2 : 14),
+              y: ch.y + 10,
+              vy: 0,
+              hatchTimer: 65,
+              hatched: false,
+            });
+            if (Math.abs(ch.x - player.x) < logicalWidth * 0.85) {
+              sfx.chickenEgg();
+              spawnParticles(ch.x + 12, ch.y + 14, '#ffffff', 4);
+            }
+          }
+        }
+      });
+
+      chickenEggs.forEach((egg) => {
+        if (egg.hatched) return;
+        egg.vy = Math.min(egg.vy + 0.35, 6);
+        egg.y += egg.vy;
+        const floorY = 13 * TILE - 11;
+        if (egg.y >= floorY) {
+          egg.y = floorY;
+          egg.vy = 0;
+        }
+        egg.hatchTimer--;
+        if (egg.hatchTimer <= 0) {
+          egg.hatched = true;
+          const fleeDir: 1 | -1 = egg.x >= player.x ? 1 : -1;
+          babyChicks.push({
+            id: nextChickId++,
+            x: egg.x,
+            y: egg.y - 4,
+            vx: fleeDir * (2.6 + Math.random() * 0.7),
+            vy: -3.6,
+            facing: fleeDir,
+            life: 230,
+            animTimer: 0,
+          });
+          if (Math.abs(egg.x - player.x) < logicalWidth * 0.9) {
+            sfx.chickPeep();
+            spawnParticles(egg.x + 5, egg.y + 4, '#fef08a', 7);
+            addFloatingText(egg.x + 5, egg.y - 12, '🐣 PIEP!', '#fef08a');
+          }
+        }
+      });
+      chickenEggs = chickenEggs.filter((egg) => !egg.hatched);
+
+      babyChicks.forEach((chick) => {
+        chick.animTimer += 0.24;
+        const frontCol = Math.floor(
+          (chick.x + (chick.facing === 1 ? 16 : -2)) / TILE,
+        );
+        if (isSolidTile(frontCol, 12)) {
+          chick.vx *= -1;
+          chick.facing = (chick.facing * -1) as 1 | -1;
+        }
+        chick.x += chick.vx;
+        chick.vy = Math.min(chick.vy + 0.36, 7);
+        chick.y += chick.vy;
+        const col = Math.floor((chick.x + 7) / TILE);
+        if (
+          chick.vy >= 0 &&
+          chick.y >= 13 * TILE - 14 &&
+          chick.y <= 13 * TILE + 8 &&
+          isSolidTile(col, 13)
+        ) {
+          chick.y = 13 * TILE - 14;
+          chick.vy = -(2.7 + Math.random() * 1.3);
+        }
+        chick.life--;
+      });
+      babyChicks = babyChicks.filter(
+        (c) => c.life > 0 && c.y < logicalHeight + 40,
+      );
 
       const targetCamX = player.x - logicalWidth * 0.36;
       const maxCamX = Math.max(0, LEVEL_WIDTH - logicalWidth);
@@ -3203,6 +3452,9 @@ export const GameView: React.FC = () => {
           letterItems,
           powerups,
           enemies,
+          chickens,
+          chickenEggs,
+          babyChicks,
           poisonMushrooms,
           fireballs,
           ghastBoss,
@@ -3214,6 +3466,10 @@ export const GameView: React.FC = () => {
           finalBattle,
           forklift,
           healPoint,
+          slowMoIntensity:
+            slowMoFactor < 0.96
+              ? Math.min(1, (1 - slowMoFactor) / 0.7)
+              : 0,
           checkpoint,
           flagGoal,
           castleDoor,

@@ -291,6 +291,8 @@ export interface ForkliftState {
   chestCol: number;
   chestRow: number;
   chestState: 'ground' | 'carried' | 'in_hopper';
+  barrierCol: number;
+  overheadCol: number;
   hopperCol: number;
   hopperRow: number;
   celebrateTimer: number;
@@ -302,6 +304,39 @@ export interface HealCheckpoint {
   row: number;
   activated: boolean;
   pulseTimer: number;
+}
+
+export interface MinecraftChicken {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  minX: number;
+  maxX: number;
+  facing: 1 | -1;
+  animTimer: number;
+  eggTimer: number;
+}
+
+export interface ChickenEgg {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  hatchTimer: number;
+  hatched: boolean;
+}
+
+export interface BabyChick {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  life: number;
+  animTimer: number;
 }
 
 export type IntroObstacleKind =

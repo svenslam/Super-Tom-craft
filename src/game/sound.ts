@@ -388,4 +388,25 @@ export class SoundFX {
       });
     });
   }
+
+  creeperExplosion() {
+    this.playTone(880, 'sawtooth', 0.06, 0, 1320, 0.09);
+    this.playTone(135, 'sawtooth', 0.34, 0.04, 28, 0.28);
+    this.playTone(90, 'square', 0.36, 0.06, 22, 0.24);
+  }
+
+  chickenEgg() {
+    this.playTone(520, 'sine', 0.06, 0, 740, 0.11);
+    this.playTone(390, 'triangle', 0.07, 0.05, 310, 0.08);
+  }
+
+  chickPeep() {
+    this.playTone(1240, 'sine', 0.06, 0, 1560, 0.09);
+    this.playTone(1380, 'sine', 0.07, 0.08, 1680, 0.09);
+  }
+
+  slowMoEnter() {
+    this.playTone(340, 'sine', 0.26, 0, 95, 0.14);
+    this.playTone(170, 'triangle', 0.28, 0.02, 65, 0.12);
+  }
 }
