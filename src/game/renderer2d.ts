@@ -1,4 +1,4 @@
-import { getPixelTextures } from './textures';
+import { getThemeTextures } from './textures';
 import {
   BabyChick,
   BlockBounce,
@@ -10,11 +10,13 @@ import {
   FloatingTextEntity,
   ForkliftState,
   GAME_STATE,
+  GameTheme,
   GhastBoss,
   HealCheckpoint,
   IsaCutscene,
   LEVEL_COLS,
   LEVEL_ROWS,
+  LegoHeroId,
   LetterItem,
   MinecraftChicken,
   ParticleEntity,
@@ -32,6 +34,8 @@ import {
 
 export interface Render2DState {
   state: GAME_STATE;
+  theme: GameTheme;
+  legoHero: LegoHeroId;
   level: number;
   worldTime: number;
   logicalWidth: number;
@@ -102,8 +106,495 @@ export function render2DScene(
   ctx: CanvasRenderingContext2D,
   s: Render2DState,
 ) {
-  const textures = getPixelTextures();
+  const isLego = s.theme === 'lego';
+  const textures = getThemeTextures(s.theme);
   const { logicalWidth, logicalHeight, cameraX, worldTime } = s;
+
+  const drawMjolnir2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+    withAura = false,
+  ) => {
+    if (withAura) {
+      const pulse = 0.25 + Math.sin(worldTime * 0.22) * 0.12;
+      ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
+      ctx.fillRect(hx - 4, hy - 4, 30, 30);
+    }
+    ctx.save();
+    ctx.translate(hx, hy - swingOffset);
+    ctx.scale(facing, 1);
+    // Leather grip & silver pommel
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(0, -2, 10, 4);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(-2, -2, 3, 4);
+    // Heavy Uru metal hammer head (Thor's Mjölnir)
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(8, -8, 11, 16);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(9, -7, 9, 13);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(10, -6, 6, 4);
+    // Electric lightning trim
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(12, -2, 3, 4);
+    ctx.restore();
+  };
+
+  const drawMagicHoe2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+    withAura = true,
+  ) => {
+    const glowPulse = 0.28 + Math.sin(worldTime * 0.22) * 0.14;
+    if (withAura) {
+      const auraGrad = ctx.createRadialGradient(
+        hx + facing * 12,
+        hy - swingOffset - 2,
+        2,
+        hx + facing * 12,
+        hy - swingOffset - 2,
+        22,
+      );
+      auraGrad.addColorStop(0, `rgba(74, 222, 128, ${(glowPulse + 0.2).toFixed(2)})`);
+      auraGrad.addColorStop(0.55, `rgba(34, 197, 94, ${glowPulse.toFixed(2)})`);
+      auraGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.fillRect(hx - 14, hy - swingOffset - 24, 52, 48);
+    }
+    ctx.save();
+    ctx.translate(hx, hy - swingOffset);
+    ctx.scale(facing, 1);
+    // Wooden handle + golden magic collar
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(-1, -1.5, 16, 3.5);
+    ctx.fillStyle = '#a16207';
+    ctx.fillRect(0, -1, 12, 1.5);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(12, -2.5, 3, 5.5);
+    // Glowing emerald magical curved hoe blade
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(14, -9, 5, 13);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(15, -8, 4, 10);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(16, -9, 5, 4);
+    ctx.fillRect(18, -5, 4, 3);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillRect(17, -8, 3, 2);
+    // Twinkling magic green sparkles
+    const sp = Math.sin(worldTime * 0.28) * 2;
+    ctx.fillStyle = '#dcfce7';
+    ctx.fillRect(20, -12 + sp * 0.5, 2, 2);
+    ctx.fillRect(13, 6 - sp * 0.5, 2, 2);
+    ctx.restore();
+  };
+
+  const drawMysterio2D = (gx: number, gy: number, gw: number, gh: number) => {
+    const cx = gx + gw / 2;
+    const hover = Math.sin(worldTime * 0.14) * 3;
+    const dy = gy + hover;
+
+    // Swirling green/purple illusion mist aura
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+    ctx.fillRect(gx - 6, dy - 6, gw + 12, gh + 12);
+    ctx.fillStyle = 'rgba(45, 212, 191, 0.22)';
+    ctx.fillRect(gx - 2, dy - 10, gw + 4, 24);
+
+    // Purple LEGO cape
+    ctx.fillStyle = '#6b21a8';
+    ctx.fillRect(gx + 2, dy + 16, gw - 4, gh - 12);
+    ctx.fillStyle = '#9333ea';
+    ctx.fillRect(gx + 6, dy + 18, gw - 12, gh - 16);
+
+    // Emerald green LEGO torso armor & gold gauntlets
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(gx + 9, dy + 18, gw - 18, gh - 22);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(gx + 12, dy + 20, gw - 24, 12);
+    // Golden shoulder eye clasps
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(gx + 7, dy + 16, 7, 7);
+    ctx.fillRect(gx + gw - 14, dy + 16, 7, 7);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(gx + 9, dy + 18, 3, 3);
+    ctx.fillRect(gx + gw - 12, dy + 18, 3, 3);
+
+    // Iconic glowing cyan-green domed fishbowl helmet
+    ctx.fillStyle = '#0d9488';
+    ctx.fillRect(cx - 12, dy - 2, 24, 20);
+    ctx.fillStyle = '#2dd4bf';
+    ctx.fillRect(cx - 10, dy - 5, 20, 21);
+    ctx.fillStyle = '#99f6e4';
+    ctx.fillRect(cx - 7, dy - 3, 14, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(cx - 6, dy - 1, 4, 4);
+
+    ctx.font = '900 10px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#c084fc';
+    ctx.fillText('🔮 MYSTERIO', cx, dy - 12);
+  };
+
+  const drawLegoHeroSprite = (
+    px: number,
+    py: number,
+    heroId: LegoHeroId,
+    facing: 1 | -1,
+    swing: number,
+    poweredUp: boolean,
+    hasWeapon: boolean,
+    swingTimer: number,
+    withBadge?: string,
+  ) => {
+    if (poweredUp) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+      ctx.fillRect(px - 3, py - 5, 30, 36);
+    }
+
+    const skinYellow = '#fde047';
+    let legCol = '#1e293b';
+    let bootCol = '#0f172a';
+    let torsoCol = '#dc2626';
+    let torsoShade = '#991b1b';
+    let sleeveCol = '#dc2626';
+    let handCol = skinYellow;
+    let headCol = skinYellow;
+
+    if (heroId === 'iron_man') {
+      legCol = '#b91c1c';
+      bootCol = '#eab308';
+      torsoCol = '#dc2626';
+      torsoShade = '#facc15';
+      sleeveCol = '#dc2626';
+      handCol = '#facc15';
+      headCol = '#dc2626';
+    } else if (heroId === 'captain_america') {
+      legCol = '#1d4ed8';
+      bootCol = '#dc2626';
+      torsoCol = '#1d4ed8';
+      torsoShade = '#dc2626';
+      sleeveCol = '#1d4ed8';
+      handCol = '#dc2626';
+      headCol = skinYellow;
+    } else if (heroId === 'thor') {
+      legCol = '#1e293b';
+      bootCol = '#334155';
+      torsoCol = '#1e293b';
+      torsoShade = '#64748b';
+      sleeveCol = skinYellow;
+      handCol = skinYellow;
+      headCol = skinYellow;
+    } else if (heroId === 'hulk') {
+      legCol = '#7e22ce';
+      bootCol = '#16a34a';
+      torsoCol = '#22c55e';
+      torsoShade = '#15803d';
+      sleeveCol = '#22c55e';
+      handCol = '#16a34a';
+      headCol = '#22c55e';
+    } else if (heroId === 'tom') {
+      legCol = '#504e37';
+      bootCol = '#27272a';
+      torsoCol = '#5e5b41';
+      torsoShade = '#45432f';
+      sleeveCol = '#5e5b41';
+      handCol = skinYellow;
+      headCol = skinYellow;
+    } else if (heroId === 'doctor_strange') {
+      legCol = '#1e3a8a';
+      bootCol = '#0f172a';
+      torsoCol = '#1d4ed8';
+      torsoShade = '#1e3a8a';
+      sleeveCol = '#1d4ed8';
+      handCol = skinYellow;
+      headCol = skinYellow;
+    }
+
+    // Flowing cape behind back for Thor & Doctor Strange
+    if (heroId === 'thor' || heroId === 'doctor_strange') {
+      const capeX = facing === 1 ? px - 1 : px + 17;
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(capeX, py + 11, 8, 16);
+      ctx.fillStyle = heroId === 'doctor_strange' ? '#facc15' : '#991b1b';
+      ctx.fillRect(capeX, py + 10, 8, 3);
+    }
+
+    // Chunky LEGO minifigure legs
+    ctx.fillStyle = legCol;
+    ctx.fillRect(px + 5, py + 20 + swing * 0.7, 6, 8 - swing * 0.5);
+    ctx.fillRect(px + 13, py + 20 - swing * 0.7, 6, 8 + swing * 0.5);
+    ctx.fillStyle = bootCol;
+    ctx.fillRect(px + 4, py + 26 + swing * 0.4, 7, 4);
+    ctx.fillRect(px + 13, py + 26 - swing * 0.4, 7, 4);
+
+    // Classic LEGO minifigure waist hip bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(px + 5, py + 19, 14, 2);
+
+    // LEGO Torso
+    ctx.fillStyle = torsoCol;
+    ctx.fillRect(px + 4, py + 10, 16, 10);
+    ctx.fillStyle = torsoShade;
+    ctx.fillRect(px + 5, py + 15, 14, 4);
+
+    // Hero torso emblems
+    if (heroId === 'iron_man') {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(px + 7, py + 11, 10, 5);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(px + 10, py + 12, 4, 4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(px + 11, py + 13, 2, 2);
+    } else if (heroId === 'captain_america') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 10, py + 11, 4, 4);
+      ctx.fillRect(px + 6, py + 16, 4, 3);
+      ctx.fillRect(px + 14, py + 16, 4, 3);
+    } else if (heroId === 'thor') {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(px + 7, py + 11, 3, 3);
+      ctx.fillRect(px + 14, py + 11, 3, 3);
+      ctx.fillRect(px + 8, py + 15, 3, 3);
+      ctx.fillRect(px + 13, py + 15, 3, 3);
+    } else if (heroId === 'hulk') {
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(px + 6, py + 12, 5, 3);
+      ctx.fillRect(px + 13, py + 12, 5, 3);
+    } else if (heroId === 'tom') {
+      // Dark zipper & red pull tab on olive jacket
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(px + 11, py + 10, 2, 9);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(px + 11, py + 11, 2, 2);
+    } else if (heroId === 'doctor_strange') {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(px + 10, py + 12, 4, 4);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(px + 11, py + 13, 2, 2);
+    }
+
+    // LEGO Arms & C-clamp hands
+    ctx.fillStyle = sleeveCol;
+    ctx.fillRect(px + 1, py + 11 - swing * 0.5, 3, 6);
+    ctx.fillRect(px + 20, py + 11 + swing * 0.5, 3, 6);
+    ctx.fillStyle = handCol;
+    ctx.fillRect(px + 1, py + 17 - swing * 0.5, 3, 3);
+    ctx.fillRect(px + 20, py + 17 + swing * 0.5, 3, 3);
+
+    // Captain America Vibranium Shield on arm
+    if (heroId === 'captain_america') {
+      const shX = facing === 1 ? px - 4 : px + 18;
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(shX, py + 11, 9, 9);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(shX + 2, py + 13, 5, 5);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(shX + 3, py + 14, 3, 3);
+    }
+
+    // Weapon in hand: Tom's green glowing Magic Hoe OR Thor's Hammer (Mjölnir)
+    if (heroId === 'tom') {
+      const swingOffset =
+        swingTimer > 0 ? Math.sin((14 - swingTimer) * 0.35) * 10 : 0;
+      const hx = facing === 1 ? px + 21 : px + 3;
+      const hy = py + 14;
+      drawMagicHoe2D(hx, hy, facing, swingOffset, true);
+    } else if (hasWeapon || heroId === 'thor') {
+      const swingOffset =
+        swingTimer > 0 ? Math.sin((14 - swingTimer) * 0.35) * 10 : 0;
+      const hx = facing === 1 ? px + 21 : px + 3;
+      const hy = py + 14;
+      drawMjolnir2D(hx, hy, facing, swingOffset, hasWeapon);
+    }
+
+    // Doctor Strange glowing orange mystic spark
+    if (heroId === 'doctor_strange' && !hasWeapon) {
+      const spX = facing === 1 ? px + 22 : px - 3;
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(spX, py + 16, 4 + Math.sin(worldTime * 0.25), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Cylindrical LEGO Head + top stud
+    ctx.fillStyle = headCol;
+    ctx.fillRect(px + 5, py + 1, 14, 9);
+    // Top stud
+    const studCol =
+      heroId === 'iron_man'
+        ? '#dc2626'
+        : heroId === 'captain_america'
+          ? '#1d4ed8'
+          : heroId === 'thor'
+            ? '#eab308'
+            : heroId === 'hulk'
+              ? '#111827'
+              : heroId === 'tom'
+                ? '#6f2939'
+                : '#1e293b';
+    ctx.fillStyle = studCol;
+    ctx.fillRect(px + 9, py - 4, 6, 3);
+
+    // Hair / Helmet & Face details
+    if (heroId === 'iron_man') {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(px + 7, py + 2, 10, 7);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(px + (facing === 1 ? 10 : 8), py + 4, 3, 2);
+      ctx.fillRect(px + (facing === 1 ? 14 : 12), py + 4, 3, 2);
+    } else if (heroId === 'captain_america') {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(px + 5, py - 1, 14, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 10, py, 4, 3);
+      // Eyes & chin smile
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(px + (facing === 1 ? 10 : 7), py + 5, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 15 : 12), py + 5, 2, 2);
+    } else if (heroId === 'thor') {
+      // Blonde hair & silver winged helmet accents
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(px + 4, py - 1, 16, 4);
+      ctx.fillRect(px + (facing === 1 ? 4 : 16), py + 2, 4, 7);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(px + 3, py - 2, 3, 4);
+      ctx.fillRect(px + 18, py - 2, 3, 4);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(px + (facing === 1 ? 10 : 7), py + 4, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 15 : 12), py + 4, 2, 2);
+      ctx.fillStyle = '#ca8a04';
+      ctx.fillRect(px + (facing === 1 ? 10 : 8), py + 7, 6, 2);
+    } else if (heroId === 'hulk') {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(px + 4, py - 2, 16, 4);
+      ctx.fillRect(px + 6, py + 1, 3, 2);
+      ctx.fillRect(px + 15, py + 1, 3, 2);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(px + (facing === 1 ? 10 : 7), py + 4, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 15 : 12), py + 4, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 10 : 8), py + 7, 6, 2);
+    } else if (heroId === 'tom') {
+      // Burgundy knit beanie + light wireframe glasses
+      ctx.fillStyle = '#6f2939';
+      ctx.fillRect(px + 4, py - 2, 16, 4);
+      ctx.fillStyle = '#451822';
+      ctx.fillRect(px + 3, py, 18, 3);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(px + (facing === 1 ? 10 : 7), py + 4, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 15 : 12), py + 4, 2, 2);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.fillRect(px + (facing === 1 ? 9 : 6), py + 3, 4, 4);
+      ctx.fillRect(px + (facing === 1 ? 14 : 11), py + 3, 4, 4);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px + (facing === 1 ? 9 : 6), py + 3, 4, 4);
+      ctx.strokeRect(px + (facing === 1 ? 14 : 11), py + 3, 4, 4);
+    } else if (heroId === 'doctor_strange') {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(px + 4, py - 1, 16, 4);
+      // Silver temple streaks
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(px + 4, py + 1, 2, 3);
+      ctx.fillRect(px + 18, py + 1, 2, 3);
+      // High red Cloak collar
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(px + (facing === 1 ? 2 : 18), py + 6, 4, 6);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(px + (facing === 1 ? 10 : 7), py + 4, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 15 : 12), py + 4, 2, 2);
+      ctx.fillRect(px + (facing === 1 ? 11 : 9), py + 7, 4, 2);
+    }
+
+    if (withBadge) {
+      ctx.font = '900 10px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      const bw = Math.max(48, ctx.measureText(withBadge).width + 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(px + 12 - bw / 2, py - 22, bw, 14);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 12 - bw / 2, py - 22, bw, 14);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(withBadge, px + 12, py - 12);
+    }
+  };
+
+  const drawDoctorDoom2D = (
+    gx: number,
+    gy: number,
+    gw: number,
+    gh: number,
+    hitWhite = false,
+    showLabel = true,
+  ) => {
+    const cx = gx + gw / 2;
+    const hover = Math.sin(worldTime * 0.14) * 3;
+    const dy = gy + hover;
+
+    // Green arcane/plasma aura
+    ctx.fillStyle = hitWhite ? 'rgba(254, 240, 138, 0.45)' : 'rgba(34, 197, 94, 0.25)';
+    ctx.fillRect(gx - 6, dy - 6, gw + 12, gh + 12);
+
+    // Flowing emerald green hooded cloak & cape
+    ctx.fillStyle = hitWhite ? '#bbf7d0' : '#166534';
+    ctx.fillRect(gx + 4, dy + 6, gw - 8, gh - 8);
+    ctx.fillStyle = hitWhite ? '#dcfce7' : '#15803d';
+    ctx.fillRect(gx + 8, dy, gw - 16, 22);
+    // LEGO stud on Doom's hood!
+    ctx.fillRect(cx - 6, dy - 5, 12, 5);
+
+    // Steel armor chestplate & pauldrons
+    ctx.fillStyle = hitWhite ? '#ffffff' : '#94a3b8';
+    ctx.fillRect(gx + 10, dy + 26, gw - 20, gh - 34);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(gx + 6, dy + 24, 12, 10);
+    ctx.fillRect(gx + gw - 18, dy + 24, 12, 10);
+
+    // Gold belt & cloak clasps
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(gx + 12, dy + 26, 6, 6);
+    ctx.fillRect(gx + gw - 18, dy + 26, 6, 6);
+    ctx.fillRect(gx + 10, dy + gh - 16, gw - 20, 5);
+
+    // Metal Doom Face Mask inside hood
+    const faceW = Math.max(22, gw * 0.44);
+    const faceH = Math.max(18, gh * 0.34);
+    const fx = cx - faceW / 2;
+    const fy = dy + 5;
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(fx - 3, fy - 2, faceW + 6, faceH + 4);
+    ctx.fillStyle = hitWhite ? '#fef08a' : '#cbd5e1';
+    ctx.fillRect(fx, fy, faceW, faceH);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(fx, fy + faceH - 5, faceW, 5);
+    // Glowing green eyes & metal grille mouth
+    ctx.fillStyle = '#052e16';
+    ctx.fillRect(fx + 3, fy + 5, 6, 4);
+    ctx.fillRect(fx + faceW - 9, fy + 5, 6, 4);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(fx + 4, fy + 6, 4, 2);
+    ctx.fillRect(fx + faceW - 8, fy + 6, 4, 2);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(fx + 5, fy + faceH - 4, faceW - 10, 2);
+
+    // Green energy orbs in Doom's hands
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(gx + 2, dy + gh - 22, 8, 8);
+    ctx.fillRect(gx + gw - 10, dy + gh - 22, 8, 8);
+
+    if (showLabel) {
+      ctx.font = '900 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#4ade80';
+      ctx.fillText('⚡ DOCTOR DOOM', cx, dy - 12);
+    }
+  };
 
   ctx.clearRect(0, 0, logicalWidth, logicalHeight);
   ctx.save();
@@ -192,37 +683,107 @@ export function render2DScene(
     ctx.fillRect(sunX, 40, 40, 40);
   }
 
-  ctx.fillStyle =
-    s.level === 1 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(251, 146, 60, 0.25)';
-  for (let i = 0; i < 12; i++) {
-    const cx =
-      (((i * 340 - cameraX * 0.22) % (logicalWidth + 300)) +
-        (logicalWidth + 300)) %
-        (logicalWidth + 300) -
-      150;
-    const cy = 50 + (i % 3) * 34;
-    ctx.fillRect(cx, cy, 84, 18);
-    ctx.fillRect(cx + 16, cy - 10, 48, 12);
-  }
+  if (isLego) {
+    // Brick-built LEGO clouds with studs
+    const cloudBody = s.level === 1 ? '#ffffff' : 'rgba(251, 146, 60, 0.35)';
+    const cloudShade = s.level === 1 ? '#cbd5e1' : 'rgba(194, 65, 12, 0.35)';
+    for (let i = 0; i < 12; i++) {
+      const cx =
+        (((i * 340 - cameraX * 0.22) % (logicalWidth + 300)) +
+          (logicalWidth + 300)) %
+          (logicalWidth + 300) -
+        150;
+      const cy = 50 + (i % 3) * 34;
+      ctx.fillStyle = cloudBody;
+      ctx.fillRect(cx, cy, 84, 16);
+      ctx.fillRect(cx + 16, cy - 10, 48, 10);
+      ctx.fillStyle = cloudShade;
+      ctx.fillRect(cx, cy + 14, 84, 3);
+      // Studs on top of LEGO cloud bricks
+      ctx.fillStyle = cloudBody;
+      for (let st = 0; st < 4; st++) {
+        ctx.fillRect(cx + 19 + st * 11, cy - 13, 7, 3);
+      }
+      ctx.fillRect(cx + 4, cy - 3, 7, 3);
+      ctx.fillRect(cx + 71, cy - 3, 7, 3);
+    }
 
-  for (let i = 0; i < 18; i++) {
-    const hx =
-      (((i * 220 - cameraX * 0.4) % (logicalWidth + 260)) +
-        (logicalWidth + 260)) %
-        (logicalWidth + 260) -
-      130;
-    const hh = 70 + (i % 4) * 28;
-    const hy = logicalHeight - 64 - hh;
-    if (s.level === 1) {
-      ctx.fillStyle = i % 2 === 0 ? '#4ade80' : '#22c55e';
-      ctx.fillRect(hx, hy, 140, hh);
-      ctx.fillStyle = '#16a34a';
-      ctx.fillRect(hx, hy, 140, 8);
-    } else {
-      ctx.fillStyle = i % 2 === 0 ? '#450a0a' : '#2a0404';
-      ctx.fillRect(hx, hy, 140, hh);
-      ctx.fillStyle = '#ea580c';
-      ctx.fillRect(hx, hy, 140, 6);
+    // Stepped LEGO brick hills in the background
+    for (let i = 0; i < 18; i++) {
+      const hx =
+        (((i * 220 - cameraX * 0.4) % (logicalWidth + 260)) +
+          (logicalWidth + 260)) %
+          (logicalWidth + 260) -
+        130;
+      const hh = 70 + (i % 4) * 28;
+      const hy = logicalHeight - 64 - hh;
+      const baseCol =
+        s.level === 1
+          ? i % 3 === 0
+            ? '#16a34a'
+            : i % 3 === 1
+              ? '#22c55e'
+              : '#3b82f6'
+          : i % 2 === 0
+            ? '#7f1d1d'
+            : '#450a0a';
+      const topCol =
+        s.level === 1
+          ? i % 3 === 2
+            ? '#60a5fa'
+            : '#4ade80'
+          : '#f97316';
+      // Lower wide brick tier
+      ctx.fillStyle = baseCol;
+      ctx.fillRect(hx, hy + 20, 140, hh - 20);
+      // Upper stepped LEGO tier
+      ctx.fillRect(hx + 24, hy, 92, 22);
+      ctx.fillStyle = topCol;
+      ctx.fillRect(hx, hy + 20, 140, 4);
+      ctx.fillRect(hx + 24, hy, 92, 4);
+      // LEGO studs on hill ridges
+      for (let sx = 4; sx < 134; sx += 16) {
+        if (sx < 22 || sx > 114) {
+          ctx.fillRect(hx + sx, hy + 16, 8, 4);
+        }
+      }
+      for (let sx = 30; sx < 108; sx += 16) {
+        ctx.fillRect(hx + sx, hy - 4, 8, 4);
+      }
+    }
+  } else {
+    ctx.fillStyle =
+      s.level === 1 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(251, 146, 60, 0.25)';
+    for (let i = 0; i < 12; i++) {
+      const cx =
+        (((i * 340 - cameraX * 0.22) % (logicalWidth + 300)) +
+          (logicalWidth + 300)) %
+          (logicalWidth + 300) -
+        150;
+      const cy = 50 + (i % 3) * 34;
+      ctx.fillRect(cx, cy, 84, 18);
+      ctx.fillRect(cx + 16, cy - 10, 48, 12);
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const hx =
+        (((i * 220 - cameraX * 0.4) % (logicalWidth + 260)) +
+          (logicalWidth + 260)) %
+          (logicalWidth + 260) -
+        130;
+      const hh = 70 + (i % 4) * 28;
+      const hy = logicalHeight - 64 - hh;
+      if (s.level === 1) {
+        ctx.fillStyle = i % 2 === 0 ? '#4ade80' : '#22c55e';
+        ctx.fillRect(hx, hy, 140, hh);
+        ctx.fillStyle = '#16a34a';
+        ctx.fillRect(hx, hy, 140, 8);
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? '#450a0a' : '#2a0404';
+        ctx.fillRect(hx, hy, 140, hh);
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(hx, hy, 140, 6);
+      }
     }
   }
 
@@ -232,6 +793,24 @@ export function render2DScene(
     LEVEL_COLS - 1,
     Math.ceil((cameraX + logicalWidth) / TILE),
   );
+
+  const getLegoStudColors = (tile: number): [string, string] | null => {
+    if (tile === 1) return s.level === 1 ? ['#16a34a', '#86efac'] : ['#f59e0b', '#fef08a'];
+    if (tile === 2) return s.level === 1 ? ['#8b4513', '#b5652d'] : ['#581c2b', '#9f1239'];
+    if (tile === 3) return s.level === 1 ? ['#94a3b8', '#e2e8f0'] : ['#581c2b', '#9f1239'];
+    if (tile === 4) return ['#d99b52', '#f3c68a'];
+    if (tile === 5 || tile === 6) return ['#facc15', '#fef9c3'];
+    if (tile === 7) return ['#64748b', '#cbd5e1'];
+    if (tile === 8) return ['#16a34a', '#86efac'];
+    if (tile === 10) return ['#1e1b4b', '#6366f1'];
+    if (tile === 11) return ['#dc2626', '#fde047'];
+    if (tile === 12) return ['#4ade80', '#dcfce7'];
+    if (tile === 13 || tile === 16) return ['#dc2626', '#fca5a5'];
+    if (tile === 14) return ['#475569', '#bae6fd'];
+    if (tile === 15) return ['#0284c7', '#bae6fd'];
+    if (tile === 17) return ['#eab308', '#fef9c3'];
+    return null;
+  };
 
   for (let r = 0; r < LEVEL_ROWS; r++) {
     for (let c = startCol; c <= endCol; c++) {
@@ -267,6 +846,20 @@ export function render2DScene(
 
       ctx.drawImage(tex, drawX, drawY, TILE, TILE);
 
+      // LEGO noppen (studs) bovenop elk blootgesteld blokoppervlak
+      if (isLego && (r === 0 || s.grid[r - 1][c] === 0) && tile !== 9) {
+        const studCols = getLegoStudColors(tile);
+        if (studCols) {
+          const [studBody, studHi] = studCols;
+          ctx.fillStyle = studBody;
+          ctx.fillRect(drawX + 4, drawY - 4, 8, 4);
+          ctx.fillRect(drawX + 20, drawY - 4, 8, 4);
+          ctx.fillStyle = studHi;
+          ctx.fillRect(drawX + 5, drawY - 4, 5, 1.5);
+          ctx.fillRect(drawX + 21, drawY - 4, 5, 1.5);
+        }
+      }
+
       if (
         (tile === 5 || tile === 6 || tile === 11 || tile === 16) &&
         Math.floor(worldTime / 14) % 2 === 0
@@ -276,13 +869,12 @@ export function render2DScene(
         ctx.fillRect(drawX + 2, drawY + 2, TILE - 4, 4);
       }
 
-      // Cadeautjes-strik bovenop letter-cadeaublokken (B, E, O)
+      // Gouden slot-knop bovenop schatkistblokken (B, E, O)
       if (tile === 11) {
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(drawX + 7, drawY - 5, 7, 5);
-        ctx.fillRect(drawX + 18, drawY - 5, 7, 5);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(drawX + 13, drawY - 4, 6, 4);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(drawX + 11, drawY - 3, 10, 3);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(drawX + 13, drawY - 2, 6, 1.5);
       }
     }
   }
@@ -301,7 +893,7 @@ export function render2DScene(
     }
   }
 
-  // 3. Redstone Activatie (Brug, Deur & Kasteelpoort in Level 1 & Level 2)
+  // 3. Redstone / Blauwe Energie Activatie (Brug, Deur & Kasteelpoort in Level 1 & Level 2)
   s.redstoneSystems.forEach((rs) => {
     const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
     const l1On = hasSecond ? Boolean(rs.lever1Activated) : rs.activated;
@@ -311,24 +903,43 @@ export function render2DScene(
     rs.wireCols.forEach((c) => {
       const wx = Math.floor(c * TILE - cameraX);
       if (wx < -40 || wx > logicalWidth + 40) return;
-      ctx.fillStyle = rs.activated ? '#ef4444' : anyOn ? '#dc2626' : '#7f1d1d';
-      ctx.fillRect(wx + 2, 13 * TILE - 4, TILE - 4, 4);
-      if (rs.activated || anyOn) {
-        ctx.fillStyle = rs.activated ? '#fca5a5' : '#f87171';
-        ctx.fillRect(wx + 8, 13 * TILE - 5, 16, 2);
+      if (isLego) {
+        ctx.fillStyle = rs.activated
+          ? '#38bdf8'
+          : anyOn
+            ? '#0ea5e9'
+            : '#1e3a8a';
+        ctx.fillRect(wx + 2, 13 * TILE - 4, TILE - 4, 4);
+        if (rs.activated || anyOn) {
+          ctx.fillStyle = rs.activated ? '#e0f2fe' : '#7dd3fc';
+          ctx.fillRect(wx + 6, 13 * TILE - 5, 20, 2);
+        }
+      } else {
+        ctx.fillStyle = rs.activated ? '#ef4444' : anyOn ? '#dc2626' : '#7f1d1d';
+        ctx.fillRect(wx + 2, 13 * TILE - 4, TILE - 4, 4);
+        if (rs.activated || anyOn) {
+          ctx.fillStyle = rs.activated ? '#fca5a5' : '#f87171';
+          ctx.fillRect(wx + 8, 13 * TILE - 5, 16, 2);
+        }
       }
     });
 
-    // Verticale Redstone-draad vanaf het hogere niveau naar beneden
+    // Verticale draad vanaf het hogere niveau naar beneden
     if (hasSecond && rs.lever2Col !== undefined && rs.lever2Row !== undefined) {
       const vwX = Math.floor(rs.lever2Col * TILE - cameraX + TILE - 6);
       if (vwX >= -40 && vwX <= logicalWidth + 40) {
         const topY = (rs.lever2Row + 1) * TILE;
         const botY = 13 * TILE;
-        ctx.fillStyle = l2On ? '#ef4444' : '#7f1d1d';
+        ctx.fillStyle = isLego
+          ? l2On
+            ? '#38bdf8'
+            : '#1e3a8a'
+          : l2On
+            ? '#ef4444'
+            : '#7f1d1d';
         ctx.fillRect(vwX, topY, 4, botY - topY);
         if (l2On) {
-          ctx.fillStyle = '#fca5a5';
+          ctx.fillStyle = isLego ? '#bae6fd' : '#fca5a5';
           for (let sy = topY + 6; sy < botY - 4; sy += 16) {
             ctx.fillRect(vwX + 1, sy, 2, 6);
           }
@@ -345,8 +956,13 @@ export function render2DScene(
       if (bEndX >= -40 && bStartX <= logicalWidth + 40) {
         const by = rs.bridgeRow * TILE;
         const bw = bEndX - bStartX;
-        // Opgetrokken rode kabels boven de brug om aan te geven dat hij omlaag komt
-        ctx.strokeStyle = anyOn ? 'rgba(248, 113, 113, 0.7)' : 'rgba(153, 27, 27, 0.6)';
+        ctx.strokeStyle = isLego
+          ? anyOn
+            ? 'rgba(56, 189, 248, 0.85)'
+            : 'rgba(30, 58, 138, 0.7)'
+          : anyOn
+            ? 'rgba(248, 113, 113, 0.7)'
+            : 'rgba(153, 27, 27, 0.6)';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.strokeRect(bStartX + 2, by + 2, bw - 4, TILE - 4);
@@ -355,7 +971,13 @@ export function render2DScene(
           const doneCount = (l1On ? 1 : 0) + (l2On ? 1 : 0);
           ctx.font = 'bold 10px "Courier New", monospace';
           ctx.textAlign = 'center';
-          ctx.fillStyle = doneCount === 1 ? '#fde047' : '#fca5a5';
+          ctx.fillStyle = isLego
+            ? doneCount === 1
+              ? '#7dd3fc'
+              : '#bae6fd'
+            : doneCount === 1
+              ? '#fde047'
+              : '#fca5a5';
           ctx.fillText(`BRUG ${doneCount}/2`, bStartX + bw / 2, by - 6);
         }
       }
@@ -370,7 +992,7 @@ export function render2DScene(
           ctx.fillStyle = '#1f2937';
           ctx.fillRect(dx + 6, dy, 4, TILE);
           ctx.fillRect(dx + 22, dy, 4, TILE);
-          ctx.fillStyle = '#fde047';
+          ctx.fillStyle = isLego ? '#38bdf8' : '#fde047';
           ctx.fillRect(dx + 2, dy + 14, TILE - 4, 3);
         }
         if (rs.kind === 'castle_gate') {
@@ -386,6 +1008,74 @@ export function render2DScene(
       const lx = Math.floor(col * TILE - cameraX);
       const ly = Math.floor(row * TILE);
       if (lx < -90 || lx > logicalWidth + 90) return;
+
+      if (isLego) {
+        // Pixel-art Schakel Hendel (gebaseerd op referentie-afbeelding) + blauwe gloed!
+        if (isOn) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+          ctx.fillRect(lx + 1, ly + 1, 30, 31);
+        }
+        // Zwart pixel-frame + metalen schakelbasis
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(lx + 3, ly + 22, 26, 10);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(lx + 5, ly + 23, 22, 2);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(lx + 5, ly + 25, 22, 5);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(lx + 5, ly + 29, 22, 2);
+        // Ronde metalen koepel in het midden
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(lx + 10, ly + 17, 12, 7);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(lx + 11, ly + 18, 10, 5);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(lx + 12, ly + 19, 4, 2);
+
+        // Hendel-stang & ronde knop (links = UIT, rechts = AAN met blauwe gloed)
+        const knobCx = isOn ? lx + 21 : lx + 11;
+        const knobCy = ly + 7;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(lx + 16, ly + 19);
+        ctx.lineTo(knobCx, knobCy);
+        ctx.stroke();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(lx + 16, ly + 19);
+        ctx.lineTo(knobCx, knobCy);
+        ctx.stroke();
+
+        // Ronde knop
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(knobCx, knobCy, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isOn ? '#38bdf8' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(knobCx, knobCy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isOn ? '#e0f2fe' : '#fca5a5';
+        ctx.fillRect(knobCx - 2, knobCy - 2, 2, 2);
+
+        if (isOn) {
+          if (!rs.activated && hasSecond) {
+            ctx.font = 'bold 10px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillText('✓ ACTIEF', lx + 16, ly - 5);
+          }
+        } else {
+          ctx.font = 'bold 10px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillText(txt, lx + 16, ly - 5);
+        }
+        return;
+      }
+
       ctx.fillStyle = '#52525b';
       ctx.fillRect(lx + 8, ly + 22, 16, 10);
       ctx.fillStyle = '#92400e';
@@ -410,11 +1100,12 @@ export function render2DScene(
       }
     };
 
+    const defaultLabel = isLego ? '⚡ SCHAKELAAR' : rs.label;
     drawLever(
       rs.leverCol,
       rs.leverRow,
       l1On,
-      hasSecond && l2On ? '⚡ NOG 1!' : rs.label,
+      hasSecond && l2On ? '⚡ NOG 1!' : defaultLabel,
     );
     if (hasSecond && rs.lever2Col !== undefined && rs.lever2Row !== undefined) {
       drawLever(
@@ -446,26 +1137,30 @@ export function render2DScene(
       const gx = Math.floor(gb.x - cameraX);
       const gy = Math.floor(gb.y);
       if (gx >= -80 && gx <= logicalWidth + 80) {
-        ctx.fillStyle = '#e5e7eb';
-        for (let t = 0; t < 4; t++) {
-          const sway = Math.sin(worldTime * 0.15 + t) * 3;
-          ctx.fillRect(gx + 6 + t * 9, gy + 42, 5, 12 + sway);
+        if (isLego) {
+          drawMysterio2D(gx, gy, gb.w, gb.h);
+        } else {
+          ctx.fillStyle = '#e5e7eb';
+          for (let t = 0; t < 4; t++) {
+            const sway = Math.sin(worldTime * 0.15 + t) * 3;
+            ctx.fillRect(gx + 6 + t * 9, gy + 42, 5, 12 + sway);
+          }
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(gx, gy, gb.w, gb.h);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(gx, gy, gb.w, gb.h);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(gx + 10, gy - 14, 24, 14);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(gx + 20, gy - 12, 4, 10);
+          ctx.fillRect(gx + 15, gy - 8, 14, 4);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(gx + 8, gy + 14, 8, 5);
+          ctx.fillRect(gx + 28, gy + 14, 8, 5);
+          ctx.fillStyle = '#111827';
+          ctx.fillRect(gx + 16, gy + 26, 12, 8);
         }
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(gx, gy, gb.w, gb.h);
-        ctx.strokeStyle = '#94a3b8';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(gx, gy, gb.w, gb.h);
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(gx + 10, gy - 14, 24, 14);
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(gx + 20, gy - 12, 4, 10);
-        ctx.fillRect(gx + 15, gy - 8, 14, 4);
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(gx + 8, gy + 14, 8, 5);
-        ctx.fillRect(gx + 28, gy + 14, 8, 5);
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(gx + 16, gy + 26, 12, 8);
       }
     }
   }
@@ -723,38 +1418,35 @@ export function render2DScene(
     }
   }
 
-  // 6b. Feestelijke Sinterklaas-cadeautjes als versiering langs het pad
-  const giftCols =
+  // 6b. Sfeervolle kristallen / lantaarns langs het avonturenpad
+  const decorCols =
     s.level === 1
       ? [5, 19, 31, 57, 77, 127, 158, 170, 175]
       : [4, 19, 33, 69, 77, 127, 159, 170, 180];
-  giftCols.forEach((gc, idx) => {
-    const gx = Math.floor(gc * TILE - cameraX);
+  decorCols.forEach((dc, idx) => {
+    const gx = Math.floor(dc * TILE - cameraX);
     if (gx < -40 || gx > logicalWidth + 40) return;
     const gy = 13 * TILE;
-    const boxColors = ['#dc2626', '#2563eb', '#16a34a', '#9333ea'];
-    const ribbonColors = ['#fde047', '#ffffff', '#f472b6', '#fde047'];
-    const c1 = boxColors[idx % boxColors.length];
-    const r1 = ribbonColors[idx % ribbonColors.length];
-    const c2 = boxColors[(idx + 1) % boxColors.length];
-    const r2 = ribbonColors[(idx + 1) % ribbonColors.length];
-
-    // Groot cadeautje
-    ctx.fillStyle = c1;
-    ctx.fillRect(gx + 2, gy - 14, 15, 14);
-    ctx.fillStyle = r1;
-    ctx.fillRect(gx + 8, gy - 14, 3, 14);
-    ctx.fillRect(gx + 2, gy - 8, 15, 3);
-    ctx.fillRect(gx + 6, gy - 17, 7, 3);
-    // Klein tweede cadeautje ernaast
-    ctx.fillStyle = c2;
-    ctx.fillRect(gx + 19, gy - 10, 11, 10);
-    ctx.fillStyle = r2;
-    ctx.fillRect(gx + 23, gy - 10, 3, 10);
-    ctx.fillRect(gx + 19, gy - 6, 11, 2);
+    if (isLego) {
+      // Gouden LEGO Mysterium-paaltje / energie-baken
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(gx + 10, gy - 8, 12, 8);
+      ctx.fillStyle = idx % 2 === 0 ? '#facc15' : '#38bdf8';
+      ctx.fillRect(gx + 12, gy - 15, 8, 7);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(gx + 14, gy - 13, 4, 3);
+    } else {
+      // Minecraft houten lantaarnpaaltje
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(gx + 13, gy - 14, 6, 14);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(gx + 11, gy - 20, 10, 7);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(gx + 13, gy - 18, 6, 4);
+    }
   });
 
-  // 7. Diamonds & Items
+  // 7. Diamonds (Minecraft) / Goudgeel Magisch Mysterium (LEGO) & Items
   s.diamonds.forEach((d) => {
     if (d.collected) return;
     const dx = Math.floor(d.x - cameraX);
@@ -762,14 +1454,41 @@ export function render2DScene(
     const bob = Math.sin(worldTime * 0.1 + d.bobOffset) * 3;
     const dy = Math.floor(d.y + bob);
 
-    ctx.fillStyle = '#0284c7';
-    ctx.fillRect(dx + 4, dy + 2, 12, 16);
-    ctx.fillRect(dx + 2, dy + 5, 16, 10);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(dx + 5, dy + 3, 10, 14);
-    ctx.fillRect(dx + 3, dy + 6, 14, 8);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(dx + 5, dy + 5, 4, 4);
+    if (isLego) {
+      // Mysterium: Goudgeel, gloeiend en magisch!
+      const auraPulse = 0.35 + Math.sin(worldTime * 0.16 + d.bobOffset) * 0.16;
+      const mAura = ctx.createRadialGradient(dx + 10, dy + 10, 2, dx + 10, dy + 10, 16);
+      mAura.addColorStop(0, `rgba(254, 240, 138, ${(auraPulse + 0.3).toFixed(2)})`);
+      mAura.addColorStop(0.55, `rgba(250, 204, 21, ${auraPulse.toFixed(2)})`);
+      mAura.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = mAura;
+      ctx.fillRect(dx - 7, dy - 7, 34, 34);
+
+      ctx.fillStyle = '#ca8a04';
+      ctx.fillRect(dx + 5, dy + 1, 10, 18);
+      ctx.fillRect(dx + 2, dy + 5, 16, 10);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(dx + 6, dy + 2, 8, 16);
+      ctx.fillRect(dx + 3, dy + 6, 14, 8);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(dx + 7, dy + 4, 6, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(dx + 8, dy + 5, 3, 3);
+      // Twinkelende magische vonkjes
+      const sp = Math.sin(worldTime * 0.2 + d.bobOffset) * 3;
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(dx + 1 + sp * 0.4, dy + 1, 2, 2);
+      ctx.fillRect(dx + 17 - sp * 0.4, dy + 16, 2, 2);
+    } else {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(dx + 4, dy + 2, 12, 16);
+      ctx.fillRect(dx + 2, dy + 5, 16, 10);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(dx + 5, dy + 3, 10, 14);
+      ctx.fillRect(dx + 3, dy + 6, 14, 8);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(dx + 5, dy + 5, 4, 4);
+    }
   });
 
   s.pickaxeItems.forEach((pk) => {
@@ -778,6 +1497,15 @@ export function render2DScene(
     if (px < -40 || px > logicalWidth + 40) return;
     const bob = Math.sin(worldTime * 0.1 + pk.bobOffset) * 4;
     const py = Math.floor(pk.y + bob);
+
+    if (isLego) {
+      if (s.legoHero === 'tom') {
+        drawMagicHoe2D(px + 2, py + 12, 1, 0, true);
+      } else {
+        drawMjolnir2D(px + 2, py + 12, 1, 0, true);
+      }
+      return;
+    }
 
     ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
     ctx.fillRect(px - 2, py - 2, pk.w + 4, pk.h + 4);
@@ -803,13 +1531,30 @@ export function render2DScene(
     const bob = sb.vy === 0 ? Math.sin(sb.bobOffset) * 3 : 0;
     const sy = Math.floor(sb.y + bob);
 
-    ctx.fillStyle = '#15803d';
-    ctx.fillRect(sx + 4, sy + 2, 12, 16);
-    ctx.fillRect(sx + 2, sy + 4, 16, 12);
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(sx + 4, sy + 4, 12, 12);
-    ctx.fillStyle = '#dcfce7';
-    ctx.fillRect(sx + 5, sy + 5, 4, 4);
+    if (isLego) {
+      // Doc Ock Energie-Cel (gloeiende groene tech-bol met stalen ring)
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.3)';
+      ctx.fillRect(sx - 1, sy - 1, 22, 22);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(sx + 2, sy + 2, 16, 16);
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(sx + 4, sy + 4, 12, 12);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(sx + 5, sy + 5, 10, 10);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(sx + 7, sy + 7, 4, 4);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(sx + 1, sy + 8, 2, 4);
+      ctx.fillRect(sx + 17, sy + 8, 2, 4);
+    } else {
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(sx + 4, sy + 2, 12, 16);
+      ctx.fillRect(sx + 2, sy + 4, 16, 12);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(sx + 4, sy + 4, 12, 12);
+      ctx.fillStyle = '#dcfce7';
+      ctx.fillRect(sx + 5, sy + 5, 4, 4);
+    }
   });
 
   s.letterItems.forEach((item) => {
@@ -819,17 +1564,20 @@ export function render2DScene(
     const ly = Math.floor(item.y + bob);
 
     if (item.wrapped) {
-      // Letter verpakt als Sinterklaas-cadeautje!
-      ctx.fillStyle = '#dc2626';
+      // Geheime gouden schatkist (zonder Sinterklaas-cadeau)
+      ctx.fillStyle = '#78350f';
       ctx.fillRect(lx, ly, item.w, item.h);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(lx + 2, ly + 2, item.w - 4, item.h - 4);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(lx, ly, item.w, 3);
+      ctx.fillRect(lx, ly + item.h - 3, item.w, 3);
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(lx + 2, ly + 9, item.w - 4, 2);
       ctx.fillStyle = '#fde047';
-      ctx.fillRect(lx + Math.floor(item.w / 2) - 2, ly, 4, item.h);
-      ctx.fillRect(lx, ly + Math.floor(item.h / 2) - 2, item.w, 4);
-      // Strikje bovenop
-      ctx.fillRect(lx + 4, ly - 5, 7, 5);
-      ctx.fillRect(lx + item.w - 11, ly - 5, 7, 5);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(lx + 9, ly + 9, 6, 6);
+      ctx.fillRect(lx + Math.floor(item.w / 2) - 3, ly + 7, 6, 7);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(lx + Math.floor(item.w / 2) - 1, ly + 9, 2, 2);
     } else {
       ctx.fillStyle = '#ca8a04';
       ctx.fillRect(lx, ly, item.w, item.h);
@@ -928,39 +1676,126 @@ export function render2DScene(
       }
       const bob = Math.abs(Math.sin(en.animTimer)) * 2;
       const ey = Math.floor(en.y - bob);
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(ex + 6, ey + 12, 16, 12);
-      const legShift = Math.sin(en.animTimer * 1.5) * 2;
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(ex + 4, ey + 24 + legShift, 8, 6);
-      ctx.fillRect(ex + 16, ey + 24 - legShift, 8, 6);
-      ctx.fillStyle = '#4ade80';
-      ctx.fillRect(ex + 4, ey, 20, 14);
-      ctx.fillStyle = '#052e16';
-      ctx.fillRect(ex + 7, ey + 3, 4, 4);
-      ctx.fillRect(ex + 17, ey + 3, 4, 4);
-      ctx.fillRect(ex + 11, ey + 7, 6, 3);
-      ctx.fillRect(ex + 9, ey + 9, 10, 4);
+      if (isLego) {
+        // LEGO Green Goblin minifiguur!
+        const legShift = Math.sin(en.animTimer * 1.5) * 2;
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(ex + 5, ey + 21 + legShift * 0.6, 6, 8);
+        ctx.fillRect(ex + 17, ey + 21 - legShift * 0.6, 6, 8);
+        // Paarse laarzen & tuniek
+        ctx.fillStyle = '#7e22ce';
+        ctx.fillRect(ex + 4, ey + 26 + legShift * 0.4, 7, 4);
+        ctx.fillRect(ex + 17, ey + 26 - legShift * 0.4, 7, 4);
+        ctx.fillRect(ex + 4, ey + 11, 20, 10);
+        // Schoudertas & groene mouwen
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(ex + 9, ey + 12, 10, 3);
+        ctx.fillStyle = '#16a34a';
+        ctx.fillRect(ex + 1, ey + 12, 4, 7);
+        ctx.fillRect(ex + 23, ey + 12, 4, 7);
+        // Gloeiende pompoenbom in hand
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(ex + (en.vx >= 0 ? 22 : 1), ey + 16, 6, 6);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(ex + (en.vx >= 0 ? 24 : 3), ey + 18, 2, 2);
+        // LEGO groene goblin-kop & paarse puntmuts + stud
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(ex + 7, ey + 1, 14, 10);
+        ctx.fillStyle = '#7e22ce';
+        ctx.fillRect(ex + 6, ey - 3, 16, 5);
+        ctx.fillRect(ex + 10, ey - 6, 8, 3);
+        // Boze gele ogen & grijns
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(ex + 9, ey + 4, 3, 2);
+        ctx.fillRect(ex + 16, ey + 4, 3, 2);
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(ex + 10, ey + 8, 8, 2);
+      } else {
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(ex + 6, ey + 12, 16, 12);
+        const legShift = Math.sin(en.animTimer * 1.5) * 2;
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(ex + 4, ey + 24 + legShift, 8, 6);
+        ctx.fillRect(ex + 16, ey + 24 - legShift, 8, 6);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(ex + 4, ey, 20, 14);
+        ctx.fillStyle = '#052e16';
+        ctx.fillRect(ex + 7, ey + 3, 4, 4);
+        ctx.fillRect(ex + 17, ey + 3, 4, 4);
+        ctx.fillRect(ex + 11, ey + 7, 6, 3);
+        ctx.fillRect(ex + 9, ey + 9, 10, 4);
+      }
     } else {
       if (!en.alive) {
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(ex, en.y + 16, 28, 8);
-        ctx.fillStyle = '#14532d';
-        ctx.fillRect(ex + 6, en.y + 18, 4, 3);
-        ctx.fillRect(ex + 18, en.y + 18, 4, 3);
+        if (isLego) {
+          // Verslagen Doc Ock tentakels & bril op de grond
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(ex + 2, en.y + 18, 24, 5);
+          ctx.fillStyle = '#15803d';
+          ctx.fillRect(ex + 8, en.y + 16, 12, 7);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(ex + 4, en.y + 16, 4, 4);
+          ctx.fillRect(ex + 20, en.y + 16, 4, 4);
+        } else {
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(ex, en.y + 16, 28, 8);
+          ctx.fillStyle = '#14532d';
+          ctx.fillRect(ex + 6, en.y + 18, 4, 3);
+          ctx.fillRect(ex + 18, en.y + 18, 4, 3);
+        }
         return;
       }
-      const squish = Math.sin(en.animTimer * 1.4) * 2;
-      const ey = Math.floor(en.y + squish);
-      const eh = Math.floor(en.h - squish);
-      ctx.fillStyle = 'rgba(74, 222, 128, 0.85)';
-      ctx.fillRect(ex + 2, ey, 24, eh);
-      ctx.fillStyle = '#16a34a';
-      ctx.fillRect(ex + 5, ey + 4, 18, eh - 7);
-      ctx.fillStyle = '#052e16';
-      ctx.fillRect(ex + 6, ey + 6, 4, 4);
-      ctx.fillRect(ex + 18, ey + 6, 4, 4);
-      ctx.fillRect(ex + 12, ey + 12, 4, 3);
+      if (isLego) {
+        // LEGO Doctor Octopus (Doc Ock) met 4 stalen robot-tentakels!
+        const ey = Math.floor(en.y);
+        const tWave = Math.sin(en.animTimer * 1.4) * 3;
+        // 4 stalen mechanische tentakels met gloeiende rode grijpklauwen
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(ex - 4, ey + 4 + tWave, 7, 3);
+        ctx.fillRect(ex + 25, ey + 4 - tWave, 7, 3);
+        ctx.fillRect(ex - 5, ey + 13 - tWave * 0.7, 8, 3);
+        ctx.fillRect(ex + 25, ey + 13 + tWave * 0.7, 8, 3);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(ex - 2, ey + 7 + tWave, 3, 7);
+        ctx.fillRect(ex + 27, ey + 7 - tWave, 3, 7);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(ex - 6, ey + 2 + tWave, 3, 4);
+        ctx.fillRect(ex + 31, ey + 2 - tWave, 3, 4);
+        ctx.fillRect(ex - 7, ey + 12 - tWave * 0.7, 3, 4);
+        ctx.fillRect(ex + 32, ey + 12 + tWave * 0.7, 3, 4);
+
+        // Groen-oranje LEGO pak & benen
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(ex + 6, ey + 16, 7, 8);
+        ctx.fillRect(ex + 15, ey + 16, 7, 8);
+        ctx.fillRect(ex + 5, ey + 8, 18, 10);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(ex + 9, ey + 9, 10, 6);
+        // LEGO hoofd + donkere bril & bruin/zwart kapsel + stud
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(ex + 7, ey - 1, 14, 9);
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(ex + 6, ey - 4, 16, 4);
+        ctx.fillRect(ex + 10, ey - 7, 8, 3);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(ex + 8, ey + 2, 5, 4);
+        ctx.fillRect(ex + 15, ey + 2, 5, 4);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(ex + 9, ey + 3, 3, 2);
+        ctx.fillRect(ex + 16, ey + 3, 3, 2);
+      } else {
+        const squish = Math.sin(en.animTimer * 1.4) * 2;
+        const ey = Math.floor(en.y + squish);
+        const eh = Math.floor(en.h - squish);
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.85)';
+        ctx.fillRect(ex + 2, ey, 24, eh);
+        ctx.fillStyle = '#16a34a';
+        ctx.fillRect(ex + 5, ey + 4, 18, eh - 7);
+        ctx.fillStyle = '#052e16';
+        ctx.fillRect(ex + 6, ey + 6, 4, 4);
+        ctx.fillRect(ex + 18, ey + 6, 4, 4);
+        ctx.fillRect(ex + 12, ey + 12, 4, 3);
+      }
     }
   });
 
@@ -1196,30 +2031,38 @@ export function render2DScene(
       ctx.fillRect(4, -34, 3, 11);
       ctx.fillRect(1, -35, 7, 3);
 
-      // Tom zit in de cabine als hij de heftruck bestuurt!
+      // Tom (of gekozen LEGO Marvel held) zit in de cabine als hij de heftruck bestuurt!
       if (fl.active) {
-        // Olijfgroene jas & lichaam
-        ctx.fillStyle = '#5e5b41';
-        ctx.fillRect(-13, -36, 13, 13);
-        // Arm naar stuur
-        ctx.fillStyle = '#f5b98b';
-        ctx.fillRect(-2, -33, 6, 3);
-        // Hoofd
-        ctx.fillStyle = '#f5b98b';
-        ctx.fillRect(-12, -45, 12, 9);
-        // Bordeauxrode muts
-        ctx.fillStyle = '#6f2939';
-        ctx.fillRect(-12, -50, 12, 5);
-        ctx.fillStyle = '#451822';
-        ctx.fillRect(-13, -47, 14, 3);
-        // Ogen & lichte bril
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(-4, -42, 2, 2);
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.5)';
-        ctx.fillRect(-6, -43, 5, 4);
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(-6, -43, 5, 4);
+        if (isLego) {
+          ctx.save();
+          ctx.translate(-16, -49);
+          ctx.scale(0.84, 0.84);
+          drawLegoHeroSprite(0, 0, s.legoHero, 1, 0, s.player.poweredUp, false, 0);
+          ctx.restore();
+        } else {
+          // Olijfgroene jas & lichaam
+          ctx.fillStyle = '#5e5b41';
+          ctx.fillRect(-13, -36, 13, 13);
+          // Arm naar stuur
+          ctx.fillStyle = '#f5b98b';
+          ctx.fillRect(-2, -33, 6, 3);
+          // Hoofd
+          ctx.fillStyle = '#f5b98b';
+          ctx.fillRect(-12, -45, 12, 9);
+          // Bordeauxrode muts
+          ctx.fillStyle = '#6f2939';
+          ctx.fillRect(-12, -50, 12, 5);
+          ctx.fillStyle = '#451822';
+          ctx.fillRect(-13, -47, 14, 3);
+          // Ogen & lichte bril
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(-4, -42, 2, 2);
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.5)';
+          ctx.fillRect(-6, -43, 5, 4);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-6, -43, 5, 4);
+        }
       }
 
       // Voor- en achterwielen met draaiende spaken
@@ -1366,6 +2209,28 @@ export function render2DScene(
     ctx.restore();
   });
 
+  // 9d. Vriendelijke LEGO Marvel Avengers langs de route in LEGO thema!
+  if (isLego) {
+    const allHeroes: Array<{ id: LegoHeroId; name: string }> = [
+      { id: 'iron_man', name: 'IRON MAN' },
+      { id: 'captain_america', name: 'CAPTAIN AMERICA' },
+      { id: 'thor', name: 'THOR' },
+      { id: 'hulk', name: 'HULK' },
+      { id: 'tom', name: 'TOM' },
+      { id: 'doctor_strange', name: 'DR. STRANGE' },
+    ];
+    const allyList = allHeroes.filter((h) => h.id !== s.legoHero);
+    const allyCols = [13, 39, 77, 137, 166];
+    allyList.forEach((ally, idx) => {
+      const col = allyCols[idx % allyCols.length];
+      const ax = Math.floor(col * TILE - cameraX + 4);
+      if (ax < -80 || ax > logicalWidth + 80) return;
+      const ay = Math.floor(13 * TILE - 30 - Math.abs(Math.sin(worldTime * 0.08 + idx)) * 3);
+      const facingHero: 1 | -1 = s.player.x >= col * TILE ? 1 : -1;
+      drawLegoHeroSprite(ax, ay, ally.id, facingHero, 0, false, false, 0, ally.name);
+    });
+  }
+
   // 10. Player (hidden when driving inside the forklift cab)
   if (s.state !== GAME_STATE.VICTORY && !s.forklift?.active) {
     const p = s.player;
@@ -1389,120 +2254,133 @@ export function render2DScene(
 
       const swing = p.onGround ? Math.sin(p.walkFrame) * 3 : 3;
 
-      // Golden Apple shield aura (preserves Tom's 8-bit look)
-      if (p.poweredUp) {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
-        ctx.fillRect(px - 2, py - 4, p.w + 4, p.h + 6);
-      }
-
-      // Olijfgroene cargobroek met zwarte kniestukken & donkere werkschoenen
-      ctx.fillStyle = '#504e37';
-      ctx.fillRect(px + 5, py + 20 + swing, 6, 8 - swing);
-      ctx.fillRect(px + 13, py + 20 - swing, 6, 8 + swing);
-      // Kniestukken
-      ctx.fillStyle = '#1f2937';
-      ctx.fillRect(px + 5, py + 22 + swing * 0.6, 6, 3);
-      ctx.fillRect(px + 13, py + 22 - swing * 0.6, 6, 3);
-      // Rood/wit zaklabel op cargo-broek
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(px + (p.facing === 1 ? 6 : 16), py + 20, 2, 2);
-      // Donkere schoenen
-      ctx.fillStyle = '#27272a';
-      ctx.fillRect(px + 4, py + 27 + swing * 0.4, 7, 3);
-      ctx.fillRect(px + 13, py + 27 - swing * 0.4, 7, 3);
-
-      // Capuchonkraag achter hals
-      ctx.fillStyle = '#3c3a29';
-      ctx.fillRect(px + (p.facing === 1 ? 3 : 15), py + 8, 6, 5);
-
-      // Olijfgroene jas met zwarte rits & rood ritstrekkertje
-      ctx.fillStyle = '#5e5b41';
-      ctx.fillRect(px + 4, py + 11, 16, 10);
-      ctx.fillStyle = '#474530';
-      ctx.fillRect(px + 4, py + 14, 16, 2);
-      ctx.fillStyle = p.poweredUp ? '#facc15' : '#18181b';
-      const zipX = p.facing === 1 ? px + 13 : px + 9;
-      ctx.fillRect(zipX, py + 11, 2, 10);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(zipX, py + 12, 2, 2);
-
-      // Mouwen (olijfgroen + rood manchet-accent + handen)
-      ctx.fillStyle = '#5e5b41';
-      ctx.fillRect(px + 1, py + 12 - swing * 0.5, 3, 6);
-      ctx.fillRect(px + 20, py + 12 + swing * 0.5, 3, 6);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(px + 1, py + 17 - swing * 0.5, 3, 1);
-      ctx.fillStyle = '#f5b98b';
-      ctx.fillRect(px + 1, py + 18 - swing * 0.5, 3, 2);
-      ctx.fillRect(px + 20, py + 18 + swing * 0.5, 3, 2);
-
-      // Hoofd (huidskleur)
-      ctx.fillStyle = '#f5b98b';
-      ctx.fillRect(px + 5, py + 3, 14, 9);
-
-      if (p.pickaxeUses > 0) {
-        const swingOffset =
-          p.swingTimer > 0 ? Math.sin((14 - p.swingTimer) * 0.35) * 10 : 0;
-        if (p.facing === 1) {
-          const hx = px + 21;
-          const hy = py + 11 - swingOffset;
-          ctx.fillStyle = '#92400e';
-          ctx.fillRect(hx, hy, 8, 3);
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillRect(hx + 6, hy - 5, 3, 13);
-          ctx.fillStyle = '#e0f2fe';
-          ctx.fillRect(hx + 7, hy - 4, 2, 3);
-        } else {
-          const hx = px - 5;
-          const hy = py + 11 - swingOffset;
-          ctx.fillStyle = '#92400e';
-          ctx.fillRect(hx, hy, 8, 3);
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillRect(hx - 1, hy - 5, 3, 13);
-          ctx.fillStyle = '#e0f2fe';
-          ctx.fillRect(hx - 1, hy - 4, 2, 3);
-        }
-      }
-
-      // Bordeauxrode gebreide muts (beanie)
-      ctx.fillStyle = '#6f2939';
-      ctx.fillRect(px + 5, py - 3, 14, 5);
-      ctx.fillStyle = '#8b394c';
-      ctx.fillRect(px + 7, py - 2, 8, 2);
-      ctx.fillStyle = '#451822';
-      ctx.fillRect(px + 4, py + 1, 16, 3);
-
-      // Vriendelijke ogen & lichte montuur-bril (geen donkere boevenrand!)
-      if (p.facing === 1) {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(px + 11, py + 6, 2, 2);
-        ctx.fillRect(px + 16, py + 6, 2, 2);
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
-        ctx.fillRect(px + 10, py + 5, 4, 4);
-        ctx.fillRect(px + 15, py + 5, 4, 4);
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 10, py + 5, 4, 4);
-        ctx.strokeRect(px + 15, py + 5, 4, 4);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(px + 14, py + 6, 1, 1);
-        ctx.fillStyle = '#9a5b38';
-        ctx.fillRect(px + 13, py + 9, 4, 1);
+      if (isLego) {
+        drawLegoHeroSprite(
+          px,
+          py,
+          s.legoHero,
+          p.facing,
+          swing,
+          p.poweredUp,
+          p.pickaxeUses > 0,
+          p.swingTimer,
+        );
       } else {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(px + 6, py + 6, 2, 2);
-        ctx.fillRect(px + 11, py + 6, 2, 2);
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
-        ctx.fillRect(px + 5, py + 5, 4, 4);
-        ctx.fillRect(px + 10, py + 5, 4, 4);
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 5, py + 5, 4, 4);
-        ctx.strokeRect(px + 10, py + 5, 4, 4);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(px + 9, py + 6, 1, 1);
-        ctx.fillStyle = '#9a5b38';
-        ctx.fillRect(px + 7, py + 9, 4, 1);
+        // Golden Apple shield aura (preserves Tom's 8-bit look)
+        if (p.poweredUp) {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+          ctx.fillRect(px - 2, py - 4, p.w + 4, p.h + 6);
+        }
+
+        // Olijfgroene cargobroek met zwarte kniestukken & donkere werkschoenen
+        ctx.fillStyle = '#504e37';
+        ctx.fillRect(px + 5, py + 20 + swing, 6, 8 - swing);
+        ctx.fillRect(px + 13, py + 20 - swing, 6, 8 + swing);
+        // Kniestukken
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(px + 5, py + 22 + swing * 0.6, 6, 3);
+        ctx.fillRect(px + 13, py + 22 - swing * 0.6, 6, 3);
+        // Rood/wit zaklabel op cargo-broek
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(px + (p.facing === 1 ? 6 : 16), py + 20, 2, 2);
+        // Donkere schoenen
+        ctx.fillStyle = '#27272a';
+        ctx.fillRect(px + 4, py + 27 + swing * 0.4, 7, 3);
+        ctx.fillRect(px + 13, py + 27 - swing * 0.4, 7, 3);
+
+        // Capuchonkraag achter hals
+        ctx.fillStyle = '#3c3a29';
+        ctx.fillRect(px + (p.facing === 1 ? 3 : 15), py + 8, 6, 5);
+
+        // Olijfgroene jas met zwarte rits & rood ritstrekkertje
+        ctx.fillStyle = '#5e5b41';
+        ctx.fillRect(px + 4, py + 11, 16, 10);
+        ctx.fillStyle = '#474530';
+        ctx.fillRect(px + 4, py + 14, 16, 2);
+        ctx.fillStyle = p.poweredUp ? '#facc15' : '#18181b';
+        const zipX = p.facing === 1 ? px + 13 : px + 9;
+        ctx.fillRect(zipX, py + 11, 2, 10);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(zipX, py + 12, 2, 2);
+
+        // Mouwen (olijfgroen + rood manchet-accent + handen)
+        ctx.fillStyle = '#5e5b41';
+        ctx.fillRect(px + 1, py + 12 - swing * 0.5, 3, 6);
+        ctx.fillRect(px + 20, py + 12 + swing * 0.5, 3, 6);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(px + 1, py + 17 - swing * 0.5, 3, 1);
+        ctx.fillStyle = '#f5b98b';
+        ctx.fillRect(px + 1, py + 18 - swing * 0.5, 3, 2);
+        ctx.fillRect(px + 20, py + 18 + swing * 0.5, 3, 2);
+
+        // Hoofd
+        ctx.fillStyle = '#f5b98b';
+        ctx.fillRect(px + 5, py + 3, 14, 9);
+
+        if (p.pickaxeUses > 0) {
+          const swingOffset =
+            p.swingTimer > 0 ? Math.sin((14 - p.swingTimer) * 0.35) * 10 : 0;
+          if (p.facing === 1) {
+            const hx = px + 21;
+            const hy = py + 11 - swingOffset;
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(hx, hy, 8, 3);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(hx + 6, hy - 5, 3, 13);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillRect(hx + 7, hy - 4, 2, 3);
+          } else {
+            const hx = px - 5;
+            const hy = py + 11 - swingOffset;
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(hx, hy, 8, 3);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(hx - 1, hy - 5, 3, 13);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillRect(hx - 1, hy - 4, 2, 3);
+          }
+        }
+
+        // Bordeauxrode gebreide muts (beanie)
+        ctx.fillStyle = '#6f2939';
+        ctx.fillRect(px + 5, py - 3, 14, 5);
+        ctx.fillStyle = '#8b394c';
+        ctx.fillRect(px + 7, py - 2, 8, 2);
+        ctx.fillStyle = '#451822';
+        ctx.fillRect(px + 4, py + 1, 16, 3);
+
+        // Vriendelijke ogen & lichte montuur-bril (geen donkere boevenrand!)
+        if (p.facing === 1) {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(px + 11, py + 6, 2, 2);
+          ctx.fillRect(px + 16, py + 6, 2, 2);
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+          ctx.fillRect(px + 10, py + 5, 4, 4);
+          ctx.fillRect(px + 15, py + 5, 4, 4);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 10, py + 5, 4, 4);
+          ctx.strokeRect(px + 15, py + 5, 4, 4);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(px + 14, py + 6, 1, 1);
+          ctx.fillStyle = '#9a5b38';
+          ctx.fillRect(px + 13, py + 9, 4, 1);
+        } else {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(px + 6, py + 6, 2, 2);
+          ctx.fillRect(px + 11, py + 6, 2, 2);
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+          ctx.fillRect(px + 5, py + 5, 4, 4);
+          ctx.fillRect(px + 10, py + 5, 4, 4);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 5, py + 5, 4, 4);
+          ctx.strokeRect(px + 10, py + 5, 4, 4);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(px + 9, py + 6, 1, 1);
+          ctx.fillStyle = '#9a5b38';
+          ctx.fillRect(px + 7, py + 9, 4, 1);
+        }
       }
     }
   }
@@ -1556,16 +2434,17 @@ export function render2DScene(
       ctx.fillRect(ix + 9, dy + 13, 6, 12);
 
       // Armen (omhoog zwaaien bij blijdschap of schrik!)
+      const isaSkin = isLego ? '#fde047' : '#fde0c2';
       const armUp =
         ic.isaMood === 'shocked' || ic.phase === 'reunion'
           ? -5 + Math.sin(worldTime * 0.3) * 2
           : 0;
-      ctx.fillStyle = '#fde0c2';
+      ctx.fillStyle = isaSkin;
       ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
       ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
 
       // Gezicht
-      ctx.fillStyle = '#fde0c2';
+      ctx.fillStyle = isaSkin;
       ctx.fillRect(ix + 5, dy + 3, 14, 10);
 
       // Donkerblond haar bovenop & lokken aan zijkant
@@ -1602,44 +2481,48 @@ export function render2DScene(
       );
     }
 
-    // Minecraft Nether-Ghast die Isa als een prinses meeneemt!
+    // Minecraft Nether-Ghast of LEGO Doctor Doom die Isa meeneemt!
     if (ic.ghastVisible) {
       const gx = Math.floor(ic.ghastX - cameraX);
       const gy = Math.floor(ic.ghastY);
       const gw = ic.ghastW;
       const gh = ic.ghastH;
 
-      // Tentakels (grijpen Isa vast tijdens 'abduct')
-      ctx.fillStyle = '#e2e8f0';
-      for (let t = 0; t < 5; t++) {
-        const sway = Math.sin(worldTime * 0.16 + t * 1.1) * 3;
-        const tentH = ic.phase === 'abduct' && (t === 1 || t === 3) ? 20 : 14 + sway;
-        ctx.fillRect(gx + 5 + t * 9, gy + gh - 2, 5, tentH);
+      if (isLego) {
+        drawDoctorDoom2D(gx, gy, gw, gh, false, true);
+      } else {
+        // Tentakels (grijpen Isa vast tijdens 'abduct')
+        ctx.fillStyle = '#e2e8f0';
+        for (let t = 0; t < 5; t++) {
+          const sway = Math.sin(worldTime * 0.16 + t * 1.1) * 3;
+          const tentH = ic.phase === 'abduct' && (t === 1 || t === 3) ? 20 : 14 + sway;
+          ctx.fillRect(gx + 5 + t * 9, gy + gh - 2, 5, tentH);
+        }
+
+        // Ghast vierkant Minecraft-lijf
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(gx, gy, gw, gh);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(gx, gy, gw, gh);
+
+        // Schaduwblokjes op Minecraft Ghast-huid
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(gx + 4, gy + 4, 8, 8);
+        ctx.fillRect(gx + gw - 12, gy + 6, 8, 6);
+
+        // Boze rode Nether-ogen & open mond
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(gx + 9, gy + 16, 10, 6);
+        ctx.fillRect(gx + gw - 19, gy + 16, 10, 6);
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillRect(gx + 11, gy + 22, 4, 5);
+        ctx.fillRect(gx + gw - 15, gy + 22, 4, 5);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(gx + gw / 2 - 7, gy + 30, 14, 10);
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(gx + gw / 2 - 5, gy + 32, 10, 6);
       }
-
-      // Ghast vierkant Minecraft-lijf
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(gx, gy, gw, gh);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(gx, gy, gw, gh);
-
-      // Schaduwblokjes op Minecraft Ghast-huid
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(gx + 4, gy + 4, 8, 8);
-      ctx.fillRect(gx + gw - 12, gy + 6, 8, 6);
-
-      // Boze rode Nether-ogen & open mond
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(gx + 9, gy + 16, 10, 6);
-      ctx.fillRect(gx + gw - 19, gy + 16, 10, 6);
-      ctx.fillStyle = '#fca5a5';
-      ctx.fillRect(gx + 11, gy + 22, 4, 5);
-      ctx.fillRect(gx + gw - 15, gy + 22, 4, 5);
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(gx + gw / 2 - 7, gy + 30, 14, 10);
-      ctx.fillStyle = '#991b1b';
-      ctx.fillRect(gx + gw / 2 - 5, gy + 32, 10, 6);
     }
   }
 
@@ -1693,11 +2576,12 @@ export function render2DScene(
       ctx.fillRect(ix + 9, dy + 13, 6, 12);
 
       // Armen (in embrace reikt Isa lief naar Tom)
+      const isaBattleSkin = isLego ? '#fde047' : '#fde0c2';
       const armUp =
         fb.cutscenePhase === 'embrace'
           ? 0
           : -4 + Math.sin(worldTime * 0.25) * 2;
-      ctx.fillStyle = '#fde0c2';
+      ctx.fillStyle = isaBattleSkin;
       if (fb.cutscenePhase === 'embrace') {
         ctx.fillRect(ix - 2, dy + 14, 6, 4);
         ctx.fillRect(ix + 20, dy + 14, 3, 7);
@@ -1707,7 +2591,7 @@ export function render2DScene(
       }
 
       // Gezicht
-      ctx.fillStyle = '#fde0c2';
+      ctx.fillStyle = isaBattleSkin;
       ctx.fillRect(ix + 5, dy + 3, 14, 10);
 
       // Donkerblond haar bovenop & lokken aan zijkant
@@ -1777,7 +2661,7 @@ export function render2DScene(
       }
     }
 
-    // Gekroonde Ghast Koning eindbaas!
+    // Gekroonde Eindbaas (Ghast Koning of LEGO Doctor DOOM!)
     if (fb.started && !fb.defeated) {
       const gx = Math.floor(fb.bossX - cameraX);
       const gy = Math.floor(fb.bossY);
@@ -1787,74 +2671,78 @@ export function render2DScene(
       if (gx >= -120 && gx <= logicalWidth + 120) {
         const hitWhite = fb.hitFlash > 0 && Math.floor(fb.hitFlash / 2) % 2 === 0;
 
-        // Rode baas-aura
-        ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
-        ctx.fillRect(gx - 6, gy - 6, gw + 12, gh + 12);
+        if (isLego) {
+          drawDoctorDoom2D(gx, gy, gw, gh, hitWhite, true);
+        } else {
+          // Rode baas-aura
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
+          ctx.fillRect(gx - 6, gy - 6, gw + 12, gh + 12);
 
-        // 5 zwiepende tentakels
-        ctx.fillStyle = hitWhite ? '#fef08a' : '#e2e8f0';
-        for (let t = 0; t < 5; t++) {
-          const sway = Math.sin(worldTime * 0.18 + t * 1.1) * 4;
-          ctx.fillRect(gx + 6 + t * 13, gy + gh - 2, 7, 18 + sway);
+          // 5 zwiepende tentakels
+          ctx.fillStyle = hitWhite ? '#fef08a' : '#e2e8f0';
+          for (let t = 0; t < 5; t++) {
+            const sway = Math.sin(worldTime * 0.18 + t * 1.1) * 4;
+            ctx.fillRect(gx + 6 + t * 13, gy + gh - 2, 7, 18 + sway);
+          }
+
+          // Ghast Koning lijf
+          ctx.fillStyle = hitWhite ? '#fecaca' : '#f8fafc';
+          ctx.fillRect(gx, gy, gw, gh);
+          ctx.strokeStyle = hitWhite ? '#ef4444' : '#94a3b8';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(gx, gy, gw, gh);
+
+          // Schaduwblokjes
+          ctx.fillStyle = hitWhite ? '#fca5a5' : '#e2e8f0';
+          ctx.fillRect(gx + 6, gy + 6, 12, 10);
+          ctx.fillRect(gx + gw - 18, gy + 8, 12, 8);
+
+          // Gouden & Rode Nether-Kroon bovenop
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(gx + 14, gy - 10, gw - 28, 10);
+          ctx.fillRect(gx + 14, gy - 18, 7, 8);
+          ctx.fillRect(gx + gw / 2 - 4, gy - 20, 8, 10);
+          ctx.fillRect(gx + gw - 21, gy - 18, 7, 8);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(gx + gw / 2 - 3, gy - 8, 6, 6);
+
+          // Boze rode ogen & vurige mond
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(gx + 12, gy + 22, 14, 8);
+          ctx.fillRect(gx + gw - 26, gy + 22, 14, 8);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(gx + 16, gy + 24, 5, 4);
+          ctx.fillRect(gx + gw - 21, gy + 24, 5, 4);
+
+          ctx.fillStyle = '#111827';
+          ctx.fillRect(gx + gw / 2 - 11, gy + 40, 22, 14);
+          ctx.fillStyle = '#f97316';
+          ctx.fillRect(gx + gw / 2 - 7, gy + 44, 14, 7);
+
+          // Baas label
+          ctx.font = '900 11px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fde047';
+          ctx.fillText('👑 GHAST KONING', gx + gw / 2, gy - 26);
         }
-
-        // Ghast Koning lijf
-        ctx.fillStyle = hitWhite ? '#fecaca' : '#f8fafc';
-        ctx.fillRect(gx, gy, gw, gh);
-        ctx.strokeStyle = hitWhite ? '#ef4444' : '#94a3b8';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(gx, gy, gw, gh);
-
-        // Schaduwblokjes
-        ctx.fillStyle = hitWhite ? '#fca5a5' : '#e2e8f0';
-        ctx.fillRect(gx + 6, gy + 6, 12, 10);
-        ctx.fillRect(gx + gw - 18, gy + 8, 12, 8);
-
-        // Gouden & Rode Nether-Kroon bovenop
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(gx + 14, gy - 10, gw - 28, 10);
-        ctx.fillRect(gx + 14, gy - 18, 7, 8);
-        ctx.fillRect(gx + gw / 2 - 4, gy - 20, 8, 10);
-        ctx.fillRect(gx + gw - 21, gy - 18, 7, 8);
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(gx + gw / 2 - 3, gy - 8, 6, 6);
-
-        // Boze rode ogen & vurige mond
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(gx + 12, gy + 22, 14, 8);
-        ctx.fillRect(gx + gw - 26, gy + 22, 14, 8);
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(gx + 16, gy + 24, 5, 4);
-        ctx.fillRect(gx + gw - 21, gy + 24, 5, 4);
-
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(gx + gw / 2 - 11, gy + 40, 22, 14);
-        ctx.fillStyle = '#f97316';
-        ctx.fillRect(gx + gw / 2 - 7, gy + 44, 14, 7);
-
-        // Baas label
-        ctx.font = '900 11px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#fde047';
-        ctx.fillText('👑 GHAST KONING', gx + gw / 2, gy - 26);
       }
     }
   }
 
-  // 10d. Fireballs (rendered above castle door & characters)
+  // 10d. Fireballs / Plasma Bolts (rendered above castle door & characters)
   const playerCx = s.player.x + s.player.w / 2;
   const playerCy = s.player.y + s.player.h / 2;
   s.fireballs.forEach((fb) => {
     const fx = Math.floor(fb.x - cameraX);
     const fy = Math.floor(fb.y);
     if (fb.fromPlayer) {
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.45)';
+      ctx.fillStyle = isLego ? 'rgba(56, 189, 248, 0.45)' : 'rgba(251, 146, 60, 0.45)';
       ctx.fillRect(fx - 11, fy - 11, 22, 22);
-      ctx.fillStyle = '#f97316';
+      ctx.fillStyle = isLego ? '#0284c7' : '#f97316';
       ctx.fillRect(fx - 8, fy - 8, 16, 16);
-      ctx.fillStyle = '#fde047';
+      ctx.fillStyle = isLego ? '#38bdf8' : '#fde047';
       ctx.fillRect(fx - 5, fy - 5, 10, 10);
-      ctx.fillStyle = '#fef9c3';
+      ctx.fillStyle = isLego ? '#e0f2fe' : '#fef9c3';
       ctx.fillRect(fx - 2, fy - 2, 4, 4);
     } else {
       if (
@@ -1867,9 +2755,9 @@ export function render2DScene(
         ctx.arc(fx, fy, 16 + Math.sin(worldTime * 0.35) * 3, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = isLego ? '#16a34a' : '#ef4444';
       ctx.fillRect(fx - 8, fy - 8, 16, 16);
-      ctx.fillStyle = '#fde047';
+      ctx.fillStyle = isLego ? '#a3e635' : '#fde047';
       ctx.fillRect(fx - 4, fy - 4, 8, 8);
     }
   });

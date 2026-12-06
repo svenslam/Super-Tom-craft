@@ -11,9 +11,27 @@ export const BLOCKADE_COL = 171;
 export const FLAG_GOAL_COL = 173;
 export const CASTLE_DOOR_COL = 178.5;
 
+export type GameTheme = 'minecraft' | 'lego';
+
+export type LegoHeroId =
+  | 'iron_man'
+  | 'captain_america'
+  | 'thor'
+  | 'hulk'
+  | 'tom'
+  | 'doctor_strange';
+
+export interface HighScoreEntry {
+  id: string;
+  name: string;
+  score: number;
+  theme: GameTheme;
+  level: number;
+  createdAt: string;
+}
+
 export enum GAME_STATE {
   START = 'START',
-  INTRO = 'INTRO',
   PLAYING = 'PLAYING',
   VICTORY_SLIDE = 'VICTORY_SLIDE',
   ENTER_DOOR = 'ENTER_DOOR',
@@ -339,39 +357,10 @@ export interface BabyChick {
   animTimer: number;
 }
 
-export type IntroObstacleKind =
-  | 'boomstam'
-  | 'sinterklaas'
-  | 'cadeautjes'
-  | 'mc_creeper'
-  | 'mc_enderman'
-  | 'mario_hero'
-  | 'mario_goomba'
-  | 'zelda_link'
-  | 'zelda_triforce';
-
-export interface IntroObstacle {
-  id: number;
-  kind: IntroObstacleKind;
-  x: number;
-  label: string;
-  bobOffset: number;
-}
-
-export interface IntroState {
-  distance: number;
-  targetDistance: number;
-  speed: number;
-  wheelAngle: number;
-  pedalAngle: number;
-  arriving: boolean;
-  arriveTimer: number;
-  obstacles: IntroObstacle[];
-  windLines: Array<{ x: number; y: number; len: number }>;
-}
-
 export interface HudSnapshot {
   state: GAME_STATE;
+  theme: GameTheme;
+  legoHero: LegoHeroId;
   level: number;
   score: number;
   diamonds: number;
@@ -398,7 +387,4 @@ export interface HudSnapshot {
     maxHp: number;
     defeated: boolean;
   } | null;
-  introMeters: number;
-  introTargetMeters: number;
-  introSpeedKmh: number;
 }

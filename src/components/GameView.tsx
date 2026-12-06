@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { buildLevelData } from '../game/levels';
-import { renderIntroScene } from '../game/introRenderer';
 import { get3DButtonScreenRect, render2DScene } from '../game/renderer2d';
 import { SoundFX } from '../game/sound';
 import { ThreeWorldRenderer } from '../game/threeWorld';
@@ -19,15 +18,16 @@ import {
   FloatingTextEntity,
   ForkliftState,
   GAME_STATE,
+  GameTheme,
   GhastBoss,
   HealCheckpoint,
+  HighScoreEntry,
   HudSnapshot,
-  IntroObstacleKind,
-  IntroState,
   IsaCutscene,
   LEVEL_COLS,
   LEVEL_ROWS,
   LEVEL_WIDTH,
+  LegoHeroId,
   LetterItem,
   LetterKey,
   MinecraftChicken,
@@ -45,6 +45,78 @@ import {
   ThreeDButton,
 } from '../game/types';
 
+const LEGO_HERO_OPTIONS: Array<{
+  id: LegoHeroId;
+  name: string;
+  shortName: string;
+  accent: string;
+  swatch: string;
+}> = [
+  { id: 'iron_man', name: 'Iron Man', shortName: 'IRON MAN', accent: 'border-[#dc2626] bg-[#fee2e2]', swatch: '#dc2626' },
+  { id: 'captain_america', name: 'Captain America', shortName: 'CAP AMERICA', accent: 'border-[#1d4ed8] bg-[#dbeafe]', swatch: '#1d4ed8' },
+  { id: 'thor', name: 'Thor', shortName: 'THOR', accent: 'border-[#475569] bg-[#f1f5f9]', swatch: '#64748b' },
+  { id: 'hulk', name: 'Hulk', shortName: 'HULK', accent: 'border-[#15803d] bg-[#dcfce7]', swatch: '#22c55e' },
+  { id: 'tom', name: 'Tom', shortName: 'TOM', accent: 'border-[#15803d] bg-[#dcfce7]', swatch: '#6f2939' },
+  { id: 'doctor_strange', name: 'Doctor Strange', shortName: 'DR. STRANGE', accent: 'border-[#7c2d12] bg-[#ffedd5]', swatch: '#b91c1c' },
+];
+
+const HIGHSCORE_STORAGE_KEY = 'super_tom_craft_highscores_v1';
+
+function loadHighScores(): HighScoreEntry[] {
+  try {
+    const raw = window.localStorage.getItem(HIGHSCORE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is HighScoreEntry =>
+          Boolean(item) &&
+          typeof item.name === 'string' &&
+          typeof item.score === 'number' &&
+          Number.isFinite(item.score) &&
+          item.score > 0,
+      )
+      .map(
+        (item): HighScoreEntry => ({
+          id:
+            typeof item.id === 'string'
+              ? item.id
+              : `${item.score}-${Math.random()}`,
+          name: item.name.slice(0, 18),
+          score: Math.floor(item.score),
+          theme: item.theme === 'lego' ? 'lego' : 'minecraft',
+          level: item.level === 2 ? 2 : 1,
+          createdAt:
+            typeof item.createdAt === 'string'
+              ? item.createdAt
+              : new Date().toISOString(),
+        }),
+      )
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
+function saveHighScores(list: HighScoreEntry[]) {
+  try {
+    window.localStorage.setItem(
+      HIGHSCORE_STORAGE_KEY,
+      JSON.stringify(list.slice(0, 3)),
+    );
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+function qualifiesForTop3(score: number, list: HighScoreEntry[]): boolean {
+  if (score <= 0) return false;
+  if (list.length < 3) return true;
+  return score > list[2].score;
+}
+
 export const GameView: React.FC = () => {
   const canvas2DRef = useRef<HTMLCanvasElement | null>(null);
   const threeMountRef = useRef<HTMLDivElement | null>(null);
@@ -52,6 +124,8 @@ export const GameView: React.FC = () => {
 
   const [hud, setHud] = useState<HudSnapshot>({
     state: GAME_STATE.START,
+    theme: 'minecraft',
+    legoHero: 'iron_man',
     level: 1,
     score: 0,
     diamonds: 0,
@@ -74,14 +148,45 @@ export const GameView: React.FC = () => {
     cinemaMode: false,
     inForklift: false,
     forkliftHasChest: false,
-    introMeters: 0,
-    introTargetMeters: 850,
-    introSpeedKmh: 0,
   });
 
   const [muted, setMuted] = useState(false);
   const [transitionFlash, setTransitionFlash] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [highScores, setHighScores] = useState<HighScoreEntry[]>(() =>
+    loadHighScores(),
+  );
+  const [playerNameInput, setPlayerNameInput] = useState('Tom');
+  const [scoreSaved, setScoreSaved] = useState(false);
+
+  useEffect(() => {
+    if (
+      hud.state === GAME_STATE.PLAYING ||
+      hud.state === GAME_STATE.START
+    ) {
+      setScoreSaved(false);
+    }
+  }, [hud.state]);
+
+  const handleSaveHighScore = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (scoreSaved || !qualifiesForTop3(hud.score, highScores)) return;
+    const cleanName = playerNameInput.trim().slice(0, 18) || 'Tom';
+    const nextEntry: HighScoreEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: cleanName,
+      score: Math.floor(hud.score),
+      theme: hud.theme,
+      level: hud.level,
+      createdAt: new Date().toISOString(),
+    };
+    const updated = [...highScores, nextEntry]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+    setHighScores(updated);
+    saveHighScores(updated);
+    setScoreSaved(true);
+  };
 
   useEffect(() => {
     if (hud.is3DMode) {
@@ -91,8 +196,9 @@ export const GameView: React.FC = () => {
 
   const actionsRef = useRef<{
     startNewGame: () => void;
-    skipIntro: () => void;
-    pedalTap: () => void;
+    goToMenu: () => void;
+    setTheme: (theme: GameTheme) => void;
+    setLegoHero: (hero: LegoHeroId) => void;
     retryLevel: () => void;
     nextLevel: () => void;
     toggleMute: () => void;
@@ -128,6 +234,8 @@ export const GameView: React.FC = () => {
 
     // Mutable Game Engine State
     let state: GAME_STATE = GAME_STATE.START;
+    let theme: GameTheme = 'minecraft';
+    let legoHero: LegoHeroId = 'iron_man';
     sfx.setGameStateGetter(() => state);
 
     let currentLevel = 1;
@@ -196,40 +304,6 @@ export const GameView: React.FC = () => {
     let slowMoFactor = 1;
     let slowMoStepAcc = 0;
     let slowMoSoundCooldown = 0;
-
-    const INTRO_SCHEDULE: Array<{
-      meter: number;
-      kind: IntroObstacleKind;
-      label: string;
-    }> = [
-      { meter: 20, kind: 'boomstam', label: 'BOOMSTAM' },
-      { meter: 95, kind: 'sinterklaas', label: 'SINTERKLAAS' },
-      { meter: 175, kind: 'mc_creeper', label: 'MINECRAFT CREEPER' },
-      { meter: 255, kind: 'cadeautjes', label: 'CADEAUTJES 🎁' },
-      { meter: 335, kind: 'mario_hero', label: 'SUPER MARIO' },
-      { meter: 420, kind: 'zelda_link', label: 'ZELDA • LINK' },
-      { meter: 505, kind: 'boomstam', label: 'BOOMSTAM' },
-      { meter: 590, kind: 'mc_enderman', label: 'ENDERMAN' },
-      { meter: 675, kind: 'mario_goomba', label: 'MARIO GOOMBA' },
-      { meter: 755, kind: 'zelda_triforce', label: 'ZELDA • TRIFORCE' },
-    ];
-    let introScheduleIdx = 0;
-    let nextIntroObstacleId = 1;
-    const introState: IntroState = {
-      distance: 0,
-      targetDistance: 850,
-      speed: 0,
-      wheelAngle: 0,
-      pedalAngle: 0,
-      arriving: false,
-      arriveTimer: 0,
-      obstacles: [],
-      windLines: Array.from({ length: 10 }, (_, idx) => ({
-        x: (idx * 95) % 854,
-        y: 260 + ((idx * 37) % 120),
-        len: 18 + (idx % 4) * 10,
-      })),
-    };
 
     const checkpoint = {
       x: 78 * TILE,
@@ -307,6 +381,8 @@ export const GameView: React.FC = () => {
       );
       setHud({
         state,
+        theme,
+        legoHero,
         level: currentLevel,
         score,
         diamonds: diamondCount,
@@ -346,12 +422,6 @@ export const GameView: React.FC = () => {
         ),
         inForklift: Boolean(forklift?.active),
         forkliftHasChest: forklift?.chestState === 'carried',
-        introMeters: Math.min(
-          introState.targetDistance,
-          Math.floor(introState.distance),
-        ),
-        introTargetMeters: introState.targetDistance,
-        introSpeedKmh: Math.round(introState.speed * 4.2),
       });
     };
 
@@ -572,32 +642,8 @@ export const GameView: React.FC = () => {
       syncHud();
     };
 
-    const startIntro = () => {
-      sfx.unlock();
-      is3DMode = false;
-      is3DUnlocked = false;
-      introScheduleIdx = 0;
-      introState.distance = 0;
-      introState.speed = 1.6;
-      introState.wheelAngle = 0;
-      introState.pedalAngle = 0;
-      introState.arriving = false;
-      introState.arriveTimer = 0;
-      introState.obstacles = [];
-      state = GAME_STATE.INTRO;
-      sfx.bikeBell();
-      syncHud();
-    };
-
-    const pedalTap = () => {
-      if (state !== GAME_STATE.INTRO || introState.arriving) return;
-      introState.speed = Math.min(13.5, introState.speed + 2.35);
-      sfx.pedalTick(introState.speed / 13.5);
-      syncHud();
-    };
-
     const startNewGame = () => {
-      startIntro();
+      startLevel(1, false);
     };
 
     const isSolidTile = (col: number, row: number) => {
@@ -898,7 +944,9 @@ export const GameView: React.FC = () => {
             addFloatingText(
               player.x + 12,
               player.y - 12,
-              'ZOEK EEN PICKAXE ⛏️!',
+              theme === 'lego'
+                ? 'ZOEK DE HAMER VAN THOR 🔨!'
+                : 'ZOEK EEN PICKAXE ⛏️!',
               '#38bdf8',
             );
           }
@@ -954,7 +1002,9 @@ export const GameView: React.FC = () => {
               addFloatingText(
                 player.x + 12,
                 player.y - 12,
-                'ZOEK EEN PICKAXE ⛏️!',
+                theme === 'lego'
+                  ? 'ZOEK DE HAMER VAN THOR 🔨!'
+                  : 'ZOEK EEN PICKAXE ⛏️!',
                 '#38bdf8',
               );
             }
@@ -983,12 +1033,14 @@ export const GameView: React.FC = () => {
         return;
       }
 
-      // 2D Mode Pickaxe logic
+      // 2D Mode Pickaxe / Mjolnir logic
       if (player.pickaxeUses <= 0) {
         addFloatingText(
           player.x + 12,
           player.y - 12,
-          'ZOEK EEN PICKAXE ⛏️!',
+          theme === 'lego'
+            ? 'ZOEK DE HAMER VAN THOR 🔨!'
+            : 'ZOEK EEN PICKAXE ⛏️!',
           '#38bdf8',
         );
         return;
@@ -1174,76 +1226,6 @@ export const GameView: React.FC = () => {
         slowMoStepAcc = 0;
       }
 
-      if (state === GAME_STATE.INTRO) {
-        if (!introState.arriving) {
-          if (keys.left || keys.right || keys.up || keys.down) {
-            if (introState.speed < 1.35) {
-              introState.speed = Math.min(1.35, introState.speed + 0.14);
-            }
-          }
-          introState.speed *= 0.968;
-          if (introState.speed < 0.04) introState.speed = 0;
-
-          introState.distance += introState.speed * 0.24;
-          introState.wheelAngle += introState.speed * 0.18;
-          introState.pedalAngle += introState.speed * 0.14;
-
-          introState.windLines.forEach((wl) => {
-            wl.x -= introState.speed * 3.8 + 2;
-            if (wl.x < -60) {
-              wl.x = logicalWidth + Math.random() * 80;
-              wl.y = BASE_HEIGHT - 170 + Math.random() * 110;
-            }
-          });
-
-          while (
-            introScheduleIdx < INTRO_SCHEDULE.length &&
-            introState.distance >= INTRO_SCHEDULE[introScheduleIdx].meter
-          ) {
-            const item = INTRO_SCHEDULE[introScheduleIdx++];
-            introState.obstacles.push({
-              id: nextIntroObstacleId++,
-              kind: item.kind,
-              x: logicalWidth + 70,
-              label: item.label,
-              bobOffset: nextIntroObstacleId * 0.7,
-            });
-          }
-
-          const obScroll =
-            introState.speed > 0
-              ? Math.min(3.8, Math.max(0.9, introState.speed * 0.58))
-              : 0;
-          introState.obstacles.forEach((ob) => {
-            ob.x -= obScroll;
-          });
-          introState.obstacles = introState.obstacles.filter((ob) => ob.x > -120);
-
-          if (introState.distance >= introState.targetDistance) {
-            introState.distance = introState.targetDistance;
-            introState.arriving = true;
-            introState.arriveTimer = 0;
-            sfx.arriveBejo();
-            sfx.bikeBell();
-            syncHud();
-          } else if (worldTime % 6 === 0) {
-            syncHud();
-          }
-        } else {
-          introState.arriveTimer++;
-          introState.speed *= 0.92;
-          introState.wheelAngle += introState.speed * 0.15;
-          introState.pedalAngle += introState.speed * 0.1;
-          introState.obstacles.forEach((ob) => {
-            ob.x -= Math.min(3.8, introState.speed * 0.58);
-          });
-          if (introState.arriveTimer >= 110) {
-            startLevel(1, false);
-          }
-        }
-        return;
-      }
-
       blockBounces.forEach((b) => {
         b.offsetY += 1.5;
       });
@@ -1277,13 +1259,15 @@ export const GameView: React.FC = () => {
         screenShake = 24;
         const bx = finalBattle.bossX + finalBattle.bossW / 2;
         const by = finalBattle.bossY + finalBattle.bossH / 2;
-        spawnParticles(bx, by, '#f97316', 36);
+        spawnParticles(bx, by, theme === 'lego' ? '#22c55e' : '#f97316', 36);
         spawnParticles(bx, by, '#fde047', 30);
         spawnParticles(bx, by, '#ffffff', 22);
         addFloatingText(
           bx,
           finalBattle.bossY - 16,
-          '💥 GHAST KONING VERSLAGEN! +1500',
+          theme === 'lego'
+            ? '💥 DOCTOR DOOM VERSLAGEN! +1500'
+            : '💥 GHAST KONING VERSLAGEN! +1500',
           '#fde047',
         );
 
@@ -1539,7 +1523,10 @@ export const GameView: React.FC = () => {
 
             if (isaCutscene.timer === 55) {
               isaCutscene.isaMood = 'shocked';
-              isaCutscene.speechText = 'OH NEE! EEN GHAST! HELP!!';
+              isaCutscene.speechText =
+                theme === 'lego'
+                  ? 'OH NEE! DOCTOR DOOM! HELP!!'
+                  : 'OH NEE! EEN GHAST! HELP!!';
               screenShake = 8;
               addFloatingText(
                 player.x - 10,
@@ -2128,16 +2115,26 @@ export const GameView: React.FC = () => {
                 rightCol * TILE,
                 player.y - 16,
                 player.pickaxeUses > 0
-                  ? 'DRUK OP [E] / [HAK] ⛏️!'
-                  : 'PICKAXE NODIG ⛏️!',
-                '#38bdf8',
+                  ? theme === 'lego'
+                    ? legoHero === 'tom'
+                      ? 'DRUK OP [E] / [SLA] ✨!'
+                      : 'DRUK OP [E] / [SLA] 🔨!'
+                    : 'DRUK OP [E] / [HAK] ⛏️!'
+                  : theme === 'lego'
+                    ? legoHero === 'tom'
+                      ? 'MAGISCHE SCHOFFEL NODIG ✨!'
+                      : 'HAMER VAN THOR NODIG 🔨!'
+                    : 'PICKAXE NODIG ⛏️!',
+                theme === 'lego' && legoHero === 'tom' ? '#4ade80' : '#38bdf8',
               );
             } else if (grid[r][rightCol] === 15 && flagGoal.warningTimer <= 0) {
               flagGoal.warningTimer = 90;
               addFloatingText(
                 rightCol * TILE - 20,
                 player.y - 18,
-                '⚡ HAAL EERST DE REDSTONE HENDEL OVER!',
+                theme === 'lego'
+                  ? '⚡ HAAL EERST DE SCHAKELHENDEL OVER!'
+                  : '⚡ HAAL EERST DE REDSTONE HENDEL OVER!',
                 '#fde047',
               );
             }
@@ -2271,20 +2268,30 @@ export const GameView: React.FC = () => {
       ) {
         finalBattle.started = true;
         finalBattle.firePowerUnlocked = true;
-        finalBattle.speechText = 'PAS OP TOM! SCHIET VUURBALLEN!';
+        finalBattle.speechText =
+          theme === 'lego'
+            ? 'PAS OP! VERSLA DOCTOR DOOM!'
+            : 'PAS OP TOM! SCHIET VUURBALLEN!';
         checkpoint.x = 169 * TILE;
         checkpoint.y = 10 * TILE;
         checkpoint.activated = true;
         bossCheckpointReached = true;
         sfx.bossBattleStart();
         screenShake = 14;
-        spawnParticles(player.x + 12, player.y + 15, '#f97316', 22);
+        spawnParticles(
+          player.x + 12,
+          player.y + 15,
+          theme === 'lego' ? '#38bdf8' : '#f97316',
+          22,
+        );
         spawnParticles(player.x + 12, player.y + 15, '#fde047', 16);
         addFloatingText(
           player.x + 12,
           player.y - 26,
-          '⚔️ EINDSTRIJD! VUURKRACHT 🔥!',
-          '#fde047',
+          theme === 'lego'
+            ? '⚡ EINDSTRIJD! ENERGIEKRACHT ⚡!'
+            : '⚔️ EINDSTRIJD! VUURKRACHT 🔥!',
+          theme === 'lego' ? '#38bdf8' : '#fde047',
         );
         syncHud();
       }
@@ -2331,7 +2338,7 @@ export const GameView: React.FC = () => {
         syncHud();
       }
 
-      // --- LEVEL 1 & 2: REDSTONE ACTIVATIE (DUBBEL VOOR BRUGGEN, ENKEL VOOR KASTEELPOORT) ---
+      // --- LEVEL 1 & 2: REDSTONE / BLAUWE ENERGIE ACTIVATIE ---
       const completeRedstoneSystem = (
         rs: RedstoneSystem,
         triggerX: number,
@@ -2348,7 +2355,7 @@ export const GameView: React.FC = () => {
           spawnParticles(
             c * TILE + 16,
             rs.bridgeRow * TILE + 16,
-            '#ef4444',
+            theme === 'lego' ? '#38bdf8' : '#ef4444',
             10,
           );
         });
@@ -2358,12 +2365,17 @@ export const GameView: React.FC = () => {
           spawnParticles(
             rs.doorCol * TILE + 16,
             r * TILE + 16,
-            '#fca5a5',
+            theme === 'lego' ? '#bae6fd' : '#fca5a5',
             8,
           );
         }
 
-        addFloatingText(triggerX + 16, triggerY - 24, message, '#fca5a5');
+        addFloatingText(
+          triggerX + 16,
+          triggerY - 24,
+          message,
+          theme === 'lego' ? '#bae6fd' : '#fca5a5',
+        );
         syncHud();
       };
 
@@ -2386,19 +2398,28 @@ export const GameView: React.FC = () => {
               l1X,
               l1Y,
               rs.kind === 'castle_gate'
-                ? '⚡ REDSTONE GEACTIVEERD! KASTEELPOORT OPEN!'
-                : '⚡ REDSTONE 2/2! BRUG & DEUR OPEN!',
+                ? theme === 'lego'
+                  ? '⚡ BLAUWE GLOED! KASTEELPOORT OPEN!'
+                  : '⚡ REDSTONE GEACTIVEERD! KASTEELPOORT OPEN!'
+                : theme === 'lego'
+                  ? '⚡ SCHAKELAAR 2/2! BRUG & DEUR OPEN!'
+                  : '⚡ REDSTONE 2/2! BRUG & DEUR OPEN!',
             );
             return;
           } else {
             sfx.redstoneSwitch();
             score += 150;
-            spawnParticles(l1X + 16, l1Y + 16, '#ef4444', 14);
+            spawnParticles(
+              l1X + 16,
+              l1Y + 16,
+              theme === 'lego' ? '#38bdf8' : '#ef4444',
+              14,
+            );
             addFloatingText(
               l1X + 16,
               l1Y - 24,
               '⚡ 1/2! ACTIVEER NU HOGEROP!',
-              '#fde047',
+              theme === 'lego' ? '#38bdf8' : '#fde047',
             );
             syncHud();
           }
@@ -2422,17 +2443,24 @@ export const GameView: React.FC = () => {
                 rs,
                 l2X,
                 l2Y,
-                '⚡ REDSTONE 2/2! BRUG & DEUR OPEN!',
+                theme === 'lego'
+                  ? '⚡ SCHAKELAAR 2/2! BRUG & DEUR OPEN!'
+                  : '⚡ REDSTONE 2/2! BRUG & DEUR OPEN!',
               );
             } else {
               sfx.redstoneSwitch();
               score += 150;
-              spawnParticles(l2X + 16, l2Y + 16, '#ef4444', 14);
+              spawnParticles(
+                l2X + 16,
+                l2Y + 16,
+                theme === 'lego' ? '#38bdf8' : '#ef4444',
+                14,
+              );
               addFloatingText(
                 l2X + 16,
                 l2Y - 24,
                 '⚡ 1/2! ACTIVEER OOK BENEDEN!',
-                '#fde047',
+                theme === 'lego' ? '#38bdf8' : '#fde047',
               );
               syncHud();
             }
@@ -2513,7 +2541,9 @@ export const GameView: React.FC = () => {
               addFloatingText(
                 ghastBoss.x + 22,
                 ghastBoss.y - 12,
-                '👻 GHAST VERSLAGEN! +600',
+                theme === 'lego'
+                  ? '🔮 MYSTERIO VERSLAGEN! +600'
+                  : '👻 GHAST VERSLAGEN! +600',
                 '#fde047',
               );
               syncHud();
@@ -2527,7 +2557,9 @@ export const GameView: React.FC = () => {
             }
           } else {
             hurtPlayer(
-              'Pas op voor de vliegende Nether-Ghast! Spring bovenop hem om hem te verslaan.',
+              theme === 'lego'
+                ? 'Pas op voor Mysterio! Spring bovenop hem om hem te verslaan.'
+                : 'Pas op voor de vliegende Nether-Ghast! Spring bovenop hem om hem te verslaan.',
             );
           }
         }
@@ -2610,7 +2642,9 @@ export const GameView: React.FC = () => {
             syncHud();
           } else {
             hurtPlayer(
-              'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
+              theme === 'lego'
+                ? 'Pas op voor Doctor DOOM! Schiet bliksemstralen met [F] / [E] / [Klik]!'
+                : 'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
             );
           }
         }
@@ -2708,7 +2742,9 @@ export const GameView: React.FC = () => {
         ) {
           fb.life = 0;
           hurtPlayer(
-            'Geraakt door een Ghast-vuurbal! Ontwijk ze of schiet terug met [F] / [E]!',
+            theme === 'lego'
+              ? 'Geraakt door Doctor DOOM! Ontwijk zijn energiestralen of schiet terug met [F] / [E]!'
+              : 'Geraakt door een Ghast-vuurbal! Ontwijk ze of schiet terug met [F] / [E]!',
           );
         }
       });
@@ -2741,12 +2777,17 @@ export const GameView: React.FC = () => {
           diamondCount++;
           score += 50;
           sfx.diamond();
-          spawnParticles(d.x + 10, d.y + 10, '#38bdf8', 7);
+          spawnParticles(
+            d.x + 10,
+            d.y + 10,
+            theme === 'lego' ? '#facc15' : '#38bdf8',
+            7,
+          );
           syncHud();
         }
       });
 
-      // --- PICKAXES ---
+      // --- PICKAXES / MJOLNIR / MAGISCHE SCHOFFEL ---
       pickaxeItems.forEach((pk) => {
         if (pk.collected) return;
         if (
@@ -2759,12 +2800,22 @@ export const GameView: React.FC = () => {
           player.pickaxeUses += pk.uses;
           score += 250;
           sfx.powerupCollect();
-          spawnParticles(pk.x + 12, pk.y + 12, '#38bdf8', 18);
+          const isTomHoe = theme === 'lego' && legoHero === 'tom';
+          spawnParticles(
+            pk.x + 12,
+            pk.y + 12,
+            isTomHoe ? '#4ade80' : '#38bdf8',
+            18,
+          );
           addFloatingText(
             pk.x + 12,
             pk.y - 14,
-            'PICKAXE! DRUK [E] / [HAK]!',
-            '#38bdf8',
+            theme === 'lego'
+              ? isTomHoe
+                ? '✨ MAGISCHE SCHOFFEL! DRUK [E] / [SLA]!'
+                : '⚡ HAMER VAN THOR! DRUK [E] / [SLA]!'
+              : 'PICKAXE! DRUK [E] / [HAK]!',
+            isTomHoe ? '#4ade80' : '#38bdf8',
           );
           syncHud();
         }
@@ -2795,7 +2846,7 @@ export const GameView: React.FC = () => {
             item.x + 12,
             item.y - 12,
             item.wrapped
-              ? `🎁 CADEAUTJE OPEN! LETTER ${item.letter}!`
+              ? `✨ GEHEIME KIST OPEN! LETTER ${item.letter}!`
               : `LETTER ${item.letter}!`,
             '#fde047',
           );
@@ -2813,7 +2864,7 @@ export const GameView: React.FC = () => {
         }
       });
 
-      // --- SLIMEBALLS ---
+      // --- SLIMEBALLS / OCTO-CELLEN ---
       if (!forklift?.active) {
       slimeballs.forEach((sb) => {
         if (sb.collected) return;
@@ -2846,7 +2897,12 @@ export const GameView: React.FC = () => {
           player.slimeBoostTimer = SLIME_BOOST_MAX;
           sfx.slimeballCollect();
           spawnParticles(sb.x + 10, sb.y + 10, '#4ade80', 14);
-          addFloatingText(sb.x + 10, sb.y - 12, 'SLIME JUMP!', '#4ade80');
+          addFloatingText(
+            sb.x + 10,
+            sb.y - 12,
+            theme === 'lego' ? '⚡ OCTO-SPRONG!' : 'SLIME JUMP!',
+            '#4ade80',
+          );
           syncHud();
         }
       });
@@ -2977,7 +3033,9 @@ export const GameView: React.FC = () => {
             syncHud();
           } else {
             hurtPlayer(
-              'Een monster heeft je te pakken! Spring bovenop ze om ze te verslaan.',
+              theme === 'lego'
+                ? 'Pas op voor Green Goblin en Doc Ock! Spring bovenop ze om ze te verslaan.'
+                : 'Een monster heeft je te pakken! Spring bovenop ze om ze te verslaan.',
             );
           }
         }
@@ -3003,7 +3061,11 @@ export const GameView: React.FC = () => {
           player.vx = -3.2;
           player.vy = -4.2;
           hurtPlayer(
-            'Bah, een champignon! Sla hem 3x kapot met je pickaxe of loop eromheen.',
+            theme === 'lego'
+              ? legoHero === 'tom'
+                ? 'Bah, een champignon! Sla hem 3x kapot met je Magische Schoffel of loop eromheen.'
+                : 'Bah, een champignon! Sla hem 3x kapot met Mjölnir of loop eromheen.'
+              : 'Bah, een champignon! Sla hem 3x kapot met je pickaxe of loop eromheen.',
           );
         }
       });
@@ -3134,6 +3196,10 @@ export const GameView: React.FC = () => {
 
     // Keyboard & Mouse Input
     const onKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
+        return;
+      }
       sfx.unlock();
       if (
         ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', ' '].includes(
@@ -3141,31 +3207,6 @@ export const GameView: React.FC = () => {
         )
       ) {
         e.preventDefault();
-      }
-
-      if (state === GAME_STATE.INTRO) {
-        if (
-          !e.repeat &&
-          [
-            'ArrowLeft',
-            'ArrowRight',
-            'ArrowUp',
-            'ArrowDown',
-            'KeyA',
-            'KeyD',
-            'KeyW',
-            'KeyS',
-            'Space',
-          ].includes(e.code)
-        ) {
-          pedalTap();
-        }
-        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
-        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
-        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
-        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
-        if (e.code === 'Enter') startLevel(1, false);
-        return;
       }
 
       if (e.code === 'ArrowLeft') keys.left = true;
@@ -3317,10 +3358,31 @@ export const GameView: React.FC = () => {
 
     actionsRef.current = {
       startNewGame,
-      skipIntro: () => {
-        startLevel(1, false);
+      goToMenu: () => {
+        is3DMode = false;
+        if (document.pointerLockElement === threeMount) {
+          document.exitPointerLock?.();
+        }
+        sfx.stopBgm();
+        keys.left = false;
+        keys.right = false;
+        keys.up = false;
+        keys.down = false;
+        keys.jump = false;
+        keys.jumpJustPressed = false;
+        confetti = [];
+        screenShake = 0;
+        state = GAME_STATE.START;
+        syncHud();
       },
-      pedalTap,
+      setTheme: (nextTheme: GameTheme) => {
+        theme = nextTheme;
+        syncHud();
+      },
+      setLegoHero: (nextHero: LegoHeroId) => {
+        legoHero = nextHero;
+        syncHud();
+      },
       retryLevel: () => {
         is3DMode = false;
         if (
@@ -3404,6 +3466,8 @@ export const GameView: React.FC = () => {
         threeRendererRef.current.syncAndRender({
           level: currentLevel,
           buildId,
+          theme,
+          legoHero,
           worldTime,
           viewMode: getViewMode3D(),
           transitionAlpha,
@@ -3433,11 +3497,11 @@ export const GameView: React.FC = () => {
           loopHandle = threeRendererRef.current.afterDraw(tick);
           return;
         }
-      } else if (state === GAME_STATE.INTRO) {
-        renderIntroScene(ctx, introState, logicalWidth, logicalHeight, worldTime);
       } else {
         render2DScene(ctx, {
           state,
+          theme,
+          legoHero,
           level: currentLevel,
           worldTime,
           logicalWidth,
@@ -3559,26 +3623,55 @@ export const GameView: React.FC = () => {
           </div>
         )}
 
-      {/* HUD Top Bar (Hidden during Cycling Intro and Cinema Finale, no backdrop-filter over WebGL!) */}
-      {hud.state !== GAME_STATE.INTRO && !hud.cinemaMode && (
+      {/* HUD Top Bar (Hidden during Cinema Finale, no backdrop-filter over WebGL!) */}
+      {!hud.cinemaMode && (
         <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-          <div className="flex items-center gap-3 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-3 py-1.5 text-sm font-black text-[#f9fafb] shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base">
+          <div
+            className={`flex items-center gap-3 rounded-md border-[3px] px-3 py-1.5 text-sm font-black shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base ${
+              hud.theme === 'lego'
+                ? 'border-[#111827] bg-[#1e3a8a]/95 text-white'
+                : 'border-[#4b5563] bg-[#111827]/90 text-[#f9fafb]'
+            }`}
+          >
             <div className="text-[#fde047] whitespace-nowrap">
-              TOM • LVL {hud.level}
+              {hud.theme === 'lego'
+                ? `${LEGO_HERO_OPTIONS.find((h) => h.id === hud.legoHero)?.shortName ?? 'AVENGERS'} · LVL ${hud.level}`
+                : `TOM · LVL ${hud.level}`}
             </div>
             <div>{heartsStr}</div>
             {hud.pickaxeUses > 0 && (
               <div
-                className="flex items-center gap-1 rounded border-2 border-[#bae6fd] bg-[#0284c7] px-2 py-0.5 text-xs text-white sm:text-sm"
-                title="Diamanten Pickaxe (Druk op E / X / Hak-knop)"
+                className={`flex items-center gap-1 rounded border-2 px-2 py-0.5 text-xs text-white sm:text-sm ${
+                  hud.theme === 'lego' && hud.legoHero === 'tom'
+                    ? 'border-[#86efac] bg-[#15803d] shadow-[0_0_12px_rgba(74,222,128,0.65)]'
+                    : 'border-[#bae6fd] bg-[#0284c7]'
+                }`}
+                title={
+                  hud.theme === 'lego'
+                    ? hud.legoHero === 'tom'
+                      ? 'Magische Schoffel met groene gloed (Druk op E / X / Sla-knop)'
+                      : 'Hamer van Thor / Mjölnir (Druk op E / X / Sla-knop)'
+                    : 'Diamanten Pickaxe (Druk op E / X / Hak-knop)'
+                }
               >
-                ⛏️ <span className="tabular-nums">{hud.pickaxeUses}</span>
+                {hud.theme === 'lego'
+                  ? hud.legoHero === 'tom'
+                    ? '✨'
+                    : '🔨'
+                  : '⛏️'}{' '}
+                <span className="tabular-nums">{hud.pickaxeUses}</span>
               </div>
             )}
           </div>
 
           {/* Geheime Letters Tracker: B E J O */}
-          <div className="flex items-center gap-1.5 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-2.5 py-1.5 shadow-[0_4px_0_rgba(0,0,0,0.55)]">
+          <div
+            className={`flex items-center gap-1.5 rounded-md border-[3px] px-2.5 py-1.5 shadow-[0_4px_0_rgba(0,0,0,0.55)] ${
+              hud.theme === 'lego'
+                ? 'border-[#111827] bg-[#1e3a8a]/95'
+                : 'border-[#4b5563] bg-[#111827]/90'
+            }`}
+          >
             {(['B', 'E', 'J', 'O'] as LetterKey[]).map((letter) => {
               const got = hud.collectedLetters[letter];
               return (
@@ -3596,9 +3689,24 @@ export const GameView: React.FC = () => {
             })}
           </div>
 
-          <div className="flex items-center gap-3 rounded-md border-[3px] border-[#4b5563] bg-[#111827]/90 px-3 py-1.5 text-sm font-black text-[#f9fafb] shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base">
-            <div className="flex items-center gap-1 tabular-nums">
-              <span className="text-[#38bdf8]">◆</span>
+          <div
+            className={`flex items-center gap-3 rounded-md border-[3px] px-3 py-1.5 text-sm font-black shadow-[0_4px_0_rgba(0,0,0,0.55)] sm:text-base ${
+              hud.theme === 'lego'
+                ? 'border-[#111827] bg-[#1e3a8a]/95 text-white'
+                : 'border-[#4b5563] bg-[#111827]/90 text-[#f9fafb]'
+            }`}
+          >
+            <div
+              className="flex items-center gap-1 tabular-nums"
+              title={hud.theme === 'lego' ? 'Mysterium' : 'Diamanten'}
+            >
+              {hud.theme === 'lego' ? (
+                <span className="text-[#facc15] drop-shadow-[0_0_6px_rgba(250,204,21,0.85)]">
+                  ✦
+                </span>
+              ) : (
+                <span className="text-[#38bdf8]">◆</span>
+              )}
               <span>{hud.diamonds}</span>
             </div>
             <div className="flex items-center gap-1 tabular-nums">
@@ -3644,77 +3752,6 @@ export const GameView: React.FC = () => {
         </div>
       )}
 
-      {/* Cycling Intro HUD: Schagen -> BEJO Heerhugowaard */}
-      {hud.state === GAME_STATE.INTRO && (
-        <>
-          <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-            <div className="flex flex-1 min-w-[260px] max-w-[640px] flex-col gap-1.5 rounded-md border-[3px] border-[#4b5563] bg-[#0f172a]/90 px-3.5 py-2 text-white shadow-lg">
-              <div className="flex items-center justify-between text-xs font-black sm:text-sm">
-                <span className="text-[#fde047]">🏠 SCHAGEN</span>
-                <span className="text-[#38bdf8] tabular-nums">
-                  🚴 {hud.introSpeedKmh} km/u • {hud.introMeters}/
-                  {hud.introTargetMeters}m
-                </span>
-                <span className="text-[#4ade80]">🏢 BEJO (HHW)</span>
-              </div>
-              <div className="h-3 w-full overflow-hidden rounded border-2 border-[#334155] bg-[#1e293b]">
-                <div
-                  className="h-full bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#fde047] transition-[width] duration-75"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      (hud.introMeters / Math.max(1, hud.introTargetMeters)) *
-                        100,
-                    )}%`,
-                  }}
-                />
-              </div>
-              <div className="text-center text-[11px] font-bold text-slate-200 sm:text-xs">
-                Druk zo snel mogelijk op de <strong>PIJLTJES (◀ ▶)</strong> om
-                sneller naar BEJO te fietsen!
-              </div>
-            </div>
-
-            <div className="pointer-events-auto flex items-center gap-2">
-              <button
-                onClick={() => actionsRef.current?.skipIntro()}
-                className="cursor-pointer rounded-md border-[3px] border-b-[5px] border-[#1e293b] bg-[#334155] px-3 py-1.5 text-xs font-black text-[#fde047] hover:bg-[#475569] active:translate-y-0.5 sm:text-sm"
-              >
-                OVERSLAAN ⏭
-              </button>
-              <button
-                onClick={() => actionsRef.current?.toggleMute()}
-                className="cursor-pointer rounded-md border-[3px] border-[#1f2937] border-b-[5px] bg-[#4b5563] px-3 py-1.5 text-xs font-black text-white hover:bg-[#6b7280] active:translate-y-0.5 sm:text-sm"
-                aria-label="Geluid aan of uit"
-              >
-                {muted ? '🔇 UIT' : '🔊 AAN'}
-              </button>
-            </div>
-          </div>
-
-          <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-4">
-            <button
-              onPointerDown={(e) => {
-                e.preventDefault();
-                actionsRef.current?.pedalTap();
-              }}
-              className="cursor-pointer rounded-xl border-4 border-b-[7px] border-[#fde047] bg-[#1d4ed8]/90 px-5 py-3 text-base font-black text-white shadow-lg active:scale-95 sm:px-7 sm:text-lg"
-            >
-              ◀ TRAP!
-            </button>
-            <button
-              onPointerDown={(e) => {
-                e.preventDefault();
-                actionsRef.current?.pedalTap();
-              }}
-              className="cursor-pointer rounded-xl border-4 border-b-[7px] border-[#fde047] bg-[#16a34a]/90 px-5 py-3 text-base font-black text-white shadow-lg active:scale-95 sm:px-7 sm:text-lg"
-            >
-              TRAP! ▶
-            </button>
-          </div>
-        </>
-      )}
-
       {/* Finish Blockade Warning Banner (visible in 2D and 3D) */}
       {hud.missingLettersWarning.length > 0 &&
         hud.state === GAME_STATE.PLAYING && (
@@ -3735,9 +3772,17 @@ export const GameView: React.FC = () => {
       {hud.bossBattle?.active &&
         !hud.bossBattle.defeated &&
         hud.state === GAME_STATE.PLAYING && (
-          <div className="pointer-events-none absolute top-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center rounded-md border-[3px] border-[#ef4444] bg-[#111827]/95 px-4 py-2 shadow-lg">
+          <div
+            className={`pointer-events-none absolute top-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center rounded-md border-[3px] bg-[#111827]/95 px-4 py-2 shadow-lg ${
+              hud.theme === 'lego' ? 'border-[#22c55e]' : 'border-[#ef4444]'
+            }`}
+          >
             <div className="mb-1 flex items-center gap-2 text-xs font-black tracking-wide text-[#fde047] sm:text-sm">
-              <span>👑 GHAST KONING • BEVRIJD ISA!</span>
+              <span>
+                {hud.theme === 'lego'
+                  ? '⚡ DOCTOR DOOM · BEVRIJD ISA!'
+                  : '👑 GHAST KONING • BEVRIJD ISA!'}
+              </span>
               <span className="text-white tabular-nums">
                 {hud.bossBattle.hp}/{hud.bossBattle.maxHp}
               </span>
@@ -3748,14 +3793,22 @@ export const GameView: React.FC = () => {
                   key={idx}
                   className={`h-3 w-7 rounded-sm border border-black/60 transition-colors sm:w-9 ${
                     idx < hud.bossBattle!.hp
-                      ? 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
+                      ? hud.theme === 'lego'
+                        ? 'bg-gradient-to-b from-[#4ade80] to-[#15803d]'
+                        : 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
                       : 'bg-[#374151]'
                   }`}
                 />
               ))}
             </div>
-            <div className="mt-1 text-[11px] font-bold text-[#fed7aa]">
-              🔥 [F] / [E] / [Klik]: Schiet Vuurbal!
+            <div
+              className={`mt-1 text-[11px] font-bold ${
+                hud.theme === 'lego' ? 'text-[#bae6fd]' : 'text-[#fed7aa]'
+              }`}
+            >
+              {hud.theme === 'lego'
+                ? '⚡ [F] / [E] / [Klik]: Schiet Energiestraal!'
+                : '🔥 [F] / [E] / [Klik]: Schiet Vuurbal!'}
             </div>
           </div>
         )}
@@ -3805,38 +3858,216 @@ export const GameView: React.FC = () => {
 
       {/* Start Screen Overlay */}
       {hud.state === GAME_STATE.START && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/85 p-4">
-          <div className="w-full max-w-[580px] rounded-lg border-4 border-[#1f2937] bg-[#c6c6c6] p-5 text-center text-[#1f2937] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555,0_14px_35px_rgba(0,0,0,0.75)] sm:p-8">
-            <div className="mb-2.5 rounded-md border-4 border-[#450a0a] bg-gradient-to-b from-[#dc2626] to-[#991b1b] px-4 py-3 text-2xl font-black tracking-wider text-[#fde047] shadow-[inset_0_3px_0_#fca5a5,0_4px_0_#450a0a] sm:text-4xl">
-              SUPER TOM CRAFT
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/80 p-3 sm:p-4">
+          <div
+            className={`max-h-[94vh] w-full max-w-[620px] overflow-y-auto rounded-lg border-4 p-4 text-center sm:p-6 ${
+              hud.theme === 'lego'
+                ? 'border-[#111827] bg-[#fef9c3] text-[#111827] shadow-[inset_0_4px_0_#ffffff,0_14px_35px_rgba(0,0,0,0.75)]'
+                : 'border-[#1f2937] bg-[#c6c6c6] text-[#1f2937] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555,0_14px_35px_rgba(0,0,0,0.75)]'
+            }`}
+          >
+            <div
+              className={`mb-2 rounded-md border-4 px-4 py-2.5 text-2xl font-black tracking-wider text-[#fde047] sm:text-4xl ${
+                hud.theme === 'lego'
+                  ? 'border-[#111827] bg-gradient-to-b from-[#ef4444] to-[#b91c1c] shadow-[inset_0_3px_0_#fca5a5,0_4px_0_#111827]'
+                  : 'border-[#450a0a] bg-gradient-to-b from-[#dc2626] to-[#991b1b] shadow-[inset_0_3px_0_#fca5a5,0_4px_0_#450a0a]'
+              }`}
+            >
+              {hud.theme === 'lego' ? 'SUPER TOM BRICKS' : 'SUPER TOM CRAFT'}
             </div>
-            <div className="mb-3.5 text-sm font-black uppercase text-[#15803d] sm:text-lg">
-              Sinterklaas Editie • 2 Werelden vol Avontuur!
+            <div
+              className={`mb-3 text-xs font-black uppercase sm:text-base ${
+                hud.theme === 'lego' ? 'text-[#1d4ed8]' : 'text-[#15803d]'
+              }`}
+            >
+              2 Werelden vol Avontuur · Minecraft &amp; LEGO
             </div>
-            <div className="mb-3.5 flex flex-col items-center gap-3 rounded-md border-[3px] border-[#6b7280] bg-[#e5e7eb] p-3 text-left sm:flex-row">
+
+            {/* Theme Selection: Minecraft vs LEGO */}
+            <div className="mb-3 text-left">
+              <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
+                Kies je bouwstijl:
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => actionsRef.current?.setTheme('minecraft')}
+                  className={`cursor-pointer rounded-md border-[3px] p-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
+                    hud.theme === 'minecraft'
+                      ? 'border-[#15803d] bg-[#dcfce7] shadow-[0_3px_0_#15803d]'
+                      : 'border-[#6b7280] bg-[#e5e7eb] opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-black text-[#111827] whitespace-nowrap">
+                      ⛏️ MINECRAFT
+                    </span>
+                    {hud.theme === 'minecraft' && (
+                      <span className="text-xs font-black text-[#15803d]">
+                        GEKOZEN
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 text-[11px] font-bold leading-snug text-[#374151]">
+                    Klassieke pixel-blokken, grasland &amp; Redstone
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => actionsRef.current?.setTheme('lego')}
+                  className={`cursor-pointer rounded-md border-[3px] p-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111827] ${
+                    hud.theme === 'lego'
+                      ? 'border-[#b91c1c] bg-[#fee2e2] shadow-[0_3px_0_#b91c1c]'
+                      : 'border-[#6b7280] bg-[#e5e7eb] opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-black text-[#111827] whitespace-nowrap">
+                      🧱 LEGO STIJL
+                    </span>
+                    {hud.theme === 'lego' && (
+                      <span className="text-xs font-black text-[#b91c1c]">
+                        GEKOZEN
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 text-[11px] font-bold leading-snug text-[#374151]">
+                    Glanzende bouwstenen, LEGO Helden, Green Goblin, Doc Ock &amp; DOOM
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {hud.theme === 'lego' && (
+              <div className="mb-3 text-left">
+                <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
+                  Kies je LEGO held:
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {LEGO_HERO_OPTIONS.map((hero) => {
+                    const active = hud.legoHero === hero.id;
+                    return (
+                      <button
+                        key={hero.id}
+                        type="button"
+                        onClick={() => actionsRef.current?.setLegoHero(hero.id)}
+                        className={`flex cursor-pointer items-center gap-2 rounded border-2 px-2.5 py-1.5 text-left text-xs font-black text-[#111827] whitespace-nowrap transition-all ${
+                          active
+                            ? `${hero.accent} shadow-[0_2px_0_#111827]`
+                            : 'border-[#9ca3af] bg-white opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        <span
+                          className="h-3.5 w-3.5 shrink-0 rounded-sm border border-[#111827]"
+                          style={{ backgroundColor: hero.swatch }}
+                        />
+                        <span className="truncate">{hero.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div
+              className={`mb-3 flex flex-col items-center gap-3 rounded-md border-[3px] p-2.5 text-left sm:flex-row ${
+                hud.theme === 'lego'
+                  ? 'border-[#ca8a04] bg-white'
+                  : 'border-[#6b7280] bg-[#e5e7eb]'
+              }`}
+            >
               <img
                 src={`${import.meta.env.BASE_URL}assets/aistudio/Tom8bit_7e2458ef.jpg`}
                 alt="8-bit Tom"
-                className="h-28 w-24 shrink-0 rounded border-[3px] border-[#1f2937] bg-white object-contain p-1"
+                className="h-24 w-20 shrink-0 rounded border-[3px] border-[#1f2937] bg-white object-contain p-1"
                 style={{ imageRendering: 'pixelated' }}
               />
-              <p className="text-sm leading-relaxed text-[#111827]">
-                Fiets eerst in het donker van <strong>Schagen</strong> naar{' '}
-                <strong>BEJO Heerhugowaard</strong>, vind daarna de 4 letters{' '}
-                <strong>B - E - J - O</strong>, hak rotsblokken en champignons met je{' '}
-                <strong>Diamanten Pickaxe ⛏️</strong>, activeer de Redstone-bruggen
-                en red uiteindelijk Isa!
+              <p className="text-xs leading-relaxed text-[#111827] sm:text-sm">
+                {hud.theme === 'lego' ? (
+                  <>
+                    Vind de 4 verstopte letters <strong>B - E - J - O</strong>,
+                    verzamel gloeiend goudgeel <strong>Mysterium ✦</strong>, sla
+                    rotsblokken en champignons stuk met{' '}
+                    {hud.legoHero === 'tom' ? (
+                      <strong className="text-[#15803d]">
+                        Tom&apos;s Magische Schoffel met groene gloed ✨
+                      </strong>
+                    ) : (
+                      <strong>de Hamer van Thor (Mjölnir) 🔨</strong>
+                    )}
+                    , versla <strong>Green Goblin, Doc Ock &amp; Mysterio</strong>{' '}
+                    en stop <strong>Doctor DOOM</strong> om Isa te redden!
+                  </>
+                ) : (
+                  <>
+                    Vind de 4 verstopte letters <strong>B - E - J - O</strong>,
+                    hak rotsblokken en champignons met je{' '}
+                    <strong>Diamanten Pickaxe ⛏️</strong>, activeer de
+                    Redstone-bruggen, bestuur de heftruck en red Isa!
+                  </>
+                )}
               </p>
             </div>
-            <div className="mb-4 text-xs font-bold leading-relaxed text-[#374151] sm:text-sm">
-              💻 Toetsenbord: Pijltjes / WASD lopen (en fietsen!) • Spatie
-              springen • <strong>E / X / Enter</strong> hakken
+
+            {/* Top 3 High Scores */}
+            <div
+              className={`mb-3 rounded-md border-[3px] p-2.5 text-left ${
+                hud.theme === 'lego'
+                  ? 'border-[#1d4ed8] bg-[#eff6ff]'
+                  : 'border-[#4b5563] bg-[#d1d5db]'
+              }`}
+            >
+              <div className="mb-1.5 flex items-center justify-between text-xs font-black uppercase tracking-wider text-[#111827]">
+                <span>🏆 TOP 3 HIGH SCORES</span>
+                <span className="text-[11px] text-[#4b5563]">Lokaal</span>
+              </div>
+              {highScores.length === 0 ? (
+                <div className="text-xs font-bold text-[#4b5563]">
+                  Nog geen scores opgeslagen. Speel en zet de eerste topscore!
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {highScores.map((entry, idx) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-2 rounded border-2 border-[#9ca3af] bg-white px-2.5 py-1 text-xs font-bold text-[#111827]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-5 shrink-0 font-black text-[#b45309] tabular-nums">
+                          #{idx + 1}
+                        </span>
+                        <span className="truncate font-black">
+                          {entry.name}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-[#4b5563]">
+                          {entry.theme === 'lego' ? 'LEGO' : 'Minecraft'} · Lvl{' '}
+                          {entry.level}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-black text-[#15803d] tabular-nums">
+                        {String(entry.score).padStart(4, '0')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mb-3 text-xs font-bold leading-relaxed text-[#374151]">
+              💻 Toetsenbord: Pijltjes / WASD lopen · Spatie springen ·{' '}
+              <strong>E / X / Enter</strong>{' '}
+              {hud.theme === 'lego'
+                ? hud.legoHero === 'tom'
+                  ? 'slaan met Magische Schoffel'
+                  : 'slaan met Mjölnir'
+                : 'hakken'}
               <br />
               📱 Telefoon/Tablet: Gebruik de knoppen onderin het scherm
             </div>
             <button
               onClick={() => actionsRef.current?.startNewGame()}
-              className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-8 py-3.5 text-xl font-black tracking-wide text-white shadow-[inset_0_3px_0_#bbf7d0] hover:brightness-105 active:translate-y-0.5 sm:text-2xl"
+              className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-8 py-3 text-xl font-black tracking-wide text-white whitespace-nowrap shrink-0 shadow-[inset_0_3px_0_#bbf7d0] hover:brightness-105 active:translate-y-0.5 sm:text-2xl"
             >
               START SPEL
             </button>
@@ -3847,19 +4078,93 @@ export const GameView: React.FC = () => {
       {/* Game Over Overlay */}
       {hud.state === GAME_STATE.GAMEOVER && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/85 p-4">
-          <div className="w-full max-w-[560px] rounded-lg border-4 border-[#1f2937] bg-[#c6c6c6] p-6 text-center text-[#1f2937] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555,0_14px_35px_rgba(0,0,0,0.75)]">
+          <div
+            className={`max-h-[94vh] w-full max-w-[560px] overflow-y-auto rounded-lg border-4 p-5 text-center ${
+              hud.theme === 'lego'
+                ? 'border-[#111827] bg-[#fef9c3] text-[#111827] shadow-[inset_0_4px_0_#ffffff,0_14px_35px_rgba(0,0,0,0.75)]'
+                : 'border-[#1f2937] bg-[#c6c6c6] text-[#1f2937] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555,0_14px_35px_rgba(0,0,0,0.75)]'
+            }`}
+          >
             <div className="mb-3 rounded-md border-4 border-[#111827] bg-gradient-to-b from-[#374151] to-[#111827] px-4 py-3 text-3xl font-black text-[#f87171]">
               OEPS, AF!
             </div>
-            <p className="mb-5 rounded-md border-[3px] border-[#6b7280] bg-[#e5e7eb] p-3 text-sm font-bold text-[#111827]">
+            <p className="mb-3 rounded-md border-[3px] border-[#6b7280] bg-white p-3 text-sm font-bold text-[#111827]">
               {hud.gameoverReason}
             </p>
-            <button
-              onClick={() => actionsRef.current?.retryLevel()}
-              className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-8 py-3.5 text-xl font-black text-white shadow-[inset_0_3px_0_#bbf7d0] hover:brightness-105 active:translate-y-0.5"
-            >
-              OPNIEUW PROBEREN
-            </button>
+            <div className="mb-3 text-sm font-black text-[#111827] tabular-nums">
+              Behaalde score: {String(hud.score).padStart(4, '0')}
+            </div>
+
+            {!scoreSaved && qualifiesForTop3(hud.score, highScores) && (
+              <form
+                onSubmit={handleSaveHighScore}
+                className="mb-3 rounded-md border-[3px] border-[#b45309] bg-[#fef08a] p-3 text-left"
+              >
+                <div className="mb-1.5 text-xs font-black uppercase text-[#92400e]">
+                  🏆 Nieuwe Top 3 Score! Vul je naam in:
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={playerNameInput}
+                    onChange={(e) => setPlayerNameInput(e.target.value)}
+                    placeholder="Jouw naam..."
+                    className="min-w-0 flex-1 rounded border-2 border-[#78350f] bg-white px-2.5 py-1.5 text-sm font-bold text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#15803d]"
+                  />
+                  <button
+                    type="submit"
+                    className="cursor-pointer rounded border-2 border-b-4 border-[#14532d] bg-[#16a34a] px-4 py-1.5 text-sm font-black text-white whitespace-nowrap shrink-0 hover:bg-[#15803d]"
+                  >
+                    OPSLAAN
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {highScores.length > 0 && (
+              <div className="mb-4 rounded-md border-[3px] border-[#4b5563] bg-white/90 p-2.5 text-left">
+                <div className="mb-1 text-xs font-black uppercase text-[#111827]">
+                  🏆 TOP 3 HIGH SCORES
+                </div>
+                <div className="space-y-1">
+                  {highScores.map((entry, idx) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-2 text-xs font-bold text-[#111827]"
+                    >
+                      <span className="truncate">
+                        <span className="font-black text-[#b45309] tabular-nums">
+                          #{idx + 1}
+                        </span>{' '}
+                        {entry.name} ·{' '}
+                        <span className="text-[#4b5563]">
+                          {entry.theme === 'lego' ? 'LEGO' : 'Minecraft'}
+                        </span>
+                      </span>
+                      <span className="font-black text-[#15803d] tabular-nums">
+                        {String(entry.score).padStart(4, '0')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                onClick={() => actionsRef.current?.retryLevel()}
+                className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 shadow-[inset_0_3px_0_#bbf7d0] hover:brightness-105 active:translate-y-0.5 sm:text-xl"
+              >
+                OPNIEUW PROBEREN
+              </button>
+              <button
+                onClick={() => actionsRef.current?.goToMenu()}
+                className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#1e293b] bg-gradient-to-b from-[#64748b] to-[#334155] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 shadow-[inset_0_3px_0_#cbd5e1] hover:brightness-105 active:translate-y-0.5 sm:text-xl"
+              >
+                🏠 KEUZEMENU
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -3867,45 +4172,122 @@ export const GameView: React.FC = () => {
       {/* Victory Overlay */}
       {hud.state === GAME_STATE.VICTORY && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/85 p-4">
-          <div className="w-full max-w-[580px] rounded-lg border-4 border-[#1f2937] bg-[#c6c6c6] p-6 text-center text-[#1f2937] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555,0_14px_35px_rgba(0,0,0,0.75)]">
+          <div
+            className={`max-h-[94vh] w-full max-w-[580px] overflow-y-auto rounded-lg border-4 p-5 text-center sm:p-6 ${
+              hud.theme === 'lego'
+                ? 'border-[#111827] bg-[#fef9c3] text-[#111827] shadow-[inset_0_4px_0_#ffffff,0_14px_35px_rgba(0,0,0,0.75)]'
+                : 'border-[#1f2937] bg-[#c6c6c6] text-[#1f2937] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555,0_14px_35px_rgba(0,0,0,0.75)]'
+            }`}
+          >
             <div className="mb-2.5 rounded-md border-4 border-[#450a0a] bg-gradient-to-b from-[#dc2626] to-[#991b1b] px-4 py-3 text-2xl font-black text-[#fde047] sm:text-4xl">
               {hud.level === 1 ? 'LEVEL 1 GEHAALD!' : 'LEVEL 2 GEHAALD!'}
             </div>
             <div className="mb-3 text-sm font-black uppercase text-[#15803d] sm:text-lg">
               {hud.level === 1
-                ? 'Oh nee! Een Ghast heeft Isa meegenomen naar Level 2!'
-                : '💖 Tom heeft de Ghast Koning verslagen en Isa voor altijd bevrijd!'}
+                ? hud.theme === 'lego'
+                  ? 'Oh nee! Doctor DOOM heeft Isa meegenomen naar Level 2!'
+                  : 'Oh nee! Een Ghast heeft Isa meegenomen naar Level 2!'
+                : hud.theme === 'lego'
+                  ? hud.legoHero === 'tom'
+                    ? '💖 LEGO Tom heeft Doctor DOOM verslagen en Isa voor altijd bevrijd!'
+                    : '💖 De LEGO Helden hebben Doctor DOOM verslagen en Isa voor altijd bevrijd!'
+                  : '💖 Tom heeft de Ghast Koning verslagen en Isa voor altijd bevrijd!'}
             </div>
-            <div className="my-4 rounded-lg border-4 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#facc15] p-4 shadow-[inset_0_3px_0_#fef9c3,0_6px_0_#78350f]">
-              <div className="mb-2 text-xs font-black uppercase tracking-wider text-[#92400e] sm:text-sm">
-                {hud.level === 1
-                  ? '🎁 JOUW EERSTE SINTERKLAAS CADEAUTJE:'
-                  : '🎁 JOUW TWEEDE SINTERKLAAS CADEAUTJE:'}
+            <div className="my-3 rounded-lg border-4 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#facc15] p-3.5 shadow-[inset_0_3px_0_#fef9c3,0_6px_0_#78350f]">
+              <div className="mb-1 text-xs font-black uppercase tracking-wider text-[#92400e] sm:text-sm">
+                {hud.level === 1 ? '🏆 LEVEL 1 VOLTOOID!' : '🏆 MISSIE VOLBRACHT!'}
               </div>
-              <div className="text-lg font-black leading-snug text-[#991b1b] sm:text-2xl">
+              <div className="text-base font-black leading-snug text-[#991b1b] sm:text-xl">
                 {hud.level === 1
-                  ? 'Je hebt het gehaald, pak je cadeautje maar uit.'
-                  : 'Super gedaan Tom! Pak nu ook je tweede cadeautje uit!'}
+                  ? 'Geweldig gespeeld! Op naar Level 2 om Isa te redden!'
+                  : 'Super gedaan! Alle avonturen en eindbazen zijn verslagen!'}
               </div>
             </div>
-            <p className="mb-4 text-sm font-bold text-[#374151]">
-              Eindscore: {String(hud.score).padStart(4, '0')} • Diamanten:{' '}
-              {hud.diamonds} • Slimeballs: {hud.slimeballs}
+            <p className="mb-3 text-sm font-bold text-[#374151] tabular-nums">
+              Eindscore: {String(hud.score).padStart(4, '0')} ·{' '}
+              {hud.theme === 'lego' ? 'Mysterium' : 'Diamanten'}:{' '}
+              {hud.diamonds} ·{' '}
+              {hud.theme === 'lego' ? 'Octo-Cellen' : 'Slimeballs'}:{' '}
+              {hud.slimeballs}
             </p>
+
+            {!scoreSaved && qualifiesForTop3(hud.score, highScores) && (
+              <form
+                onSubmit={handleSaveHighScore}
+                className="mb-3 rounded-md border-[3px] border-[#b45309] bg-[#fef08a] p-3 text-left"
+              >
+                <div className="mb-1.5 text-xs font-black uppercase text-[#92400e]">
+                  🏆 Nieuwe Top 3 Score! Vul je naam in:
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={18}
+                    value={playerNameInput}
+                    onChange={(e) => setPlayerNameInput(e.target.value)}
+                    placeholder="Jouw naam..."
+                    className="min-w-0 flex-1 rounded border-2 border-[#78350f] bg-white px-2.5 py-1.5 text-sm font-bold text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#15803d]"
+                  />
+                  <button
+                    type="submit"
+                    className="cursor-pointer rounded border-2 border-b-4 border-[#14532d] bg-[#16a34a] px-4 py-1.5 text-sm font-black text-white whitespace-nowrap shrink-0 hover:bg-[#15803d]"
+                  >
+                    OPSLAAN
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {highScores.length > 0 && (
+              <div className="mb-4 rounded-md border-[3px] border-[#4b5563] bg-white/90 p-2.5 text-left">
+                <div className="mb-1 text-xs font-black uppercase text-[#111827]">
+                  🏆 TOP 3 HIGH SCORES
+                </div>
+                <div className="space-y-1">
+                  {highScores.map((entry, idx) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-2 text-xs font-bold text-[#111827]"
+                    >
+                      <span className="truncate">
+                        <span className="font-black text-[#b45309] tabular-nums">
+                          #{idx + 1}
+                        </span>{' '}
+                        {entry.name} ·{' '}
+                        <span className="text-[#4b5563]">
+                          {entry.theme === 'lego' ? 'LEGO' : 'Minecraft'} · Lvl{' '}
+                          {entry.level}
+                        </span>
+                      </span>
+                      <span className="font-black text-[#15803d] tabular-nums">
+                        {String(entry.score).padStart(4, '0')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap justify-center gap-3">
               {hud.level === 1 && (
                 <button
                   onClick={() => actionsRef.current?.nextLevel()}
-                  className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white hover:brightness-105 active:translate-y-0.5 sm:text-xl"
+                  className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
                 >
                   RED ISA IN LEVEL 2 ➔
                 </button>
               )}
               <button
                 onClick={() => actionsRef.current?.startNewGame()}
-                className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-6 py-3.5 text-lg font-black text-white hover:brightness-105 active:translate-y-0.5 sm:text-xl"
+                className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
               >
                 SPEEL OPNIEUW
+              </button>
+              <button
+                onClick={() => actionsRef.current?.goToMenu()}
+                className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#1e293b] bg-gradient-to-b from-[#64748b] to-[#334155] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
+              >
+                🏠 KEUZEMENU
               </button>
             </div>
           </div>
@@ -4045,10 +4427,14 @@ export const GameView: React.FC = () => {
                       e.preventDefault();
                       actionsRef.current?.shootFireball();
                     }}
-                    className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-gradient-to-b from-[#f97316] to-[#dc2626] text-sm font-black text-white active:scale-95 sm:h-16 sm:text-base"
+                    className={`flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] text-sm font-black text-white active:scale-95 sm:h-16 sm:text-base ${
+                      hud.theme === 'lego'
+                        ? 'border-[#bae6fd] bg-gradient-to-b from-[#38bdf8] to-[#0284c7]'
+                        : 'border-[#fde047] bg-gradient-to-b from-[#f97316] to-[#dc2626]'
+                    }`}
                     aria-label="Schiet Vuurbal"
                   >
-                    🔥 VUUR
+                    {hud.theme === 'lego' ? '⚡ STRAAL' : '🔥 VUUR'}
                   </button>
                 )}
                 {(hud.pickaxeUses > 0 || hud.is3DMode) && (
@@ -4057,10 +4443,24 @@ export const GameView: React.FC = () => {
                       e.preventDefault();
                       actionsRef.current?.usePickaxeOrInteract();
                     }}
-                    className="flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#bae6fd] bg-[#0284c7]/85 text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16"
-                    aria-label="Hak met Pickaxe"
+                    className={`flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 ${
+                      hud.theme === 'lego' && hud.legoHero === 'tom'
+                        ? 'border-[#86efac] bg-[#15803d]/90 shadow-[0_0_10px_rgba(74,222,128,0.6)]'
+                        : 'border-[#bae6fd] bg-[#0284c7]/85'
+                    }`}
+                    aria-label={
+                      hud.theme === 'lego'
+                        ? hud.legoHero === 'tom'
+                          ? 'Sla met Magische Schoffel'
+                          : 'Sla met Hamer van Thor'
+                        : 'Hak met Pickaxe'
+                    }
                   >
-                    ⛏️ HAK
+                    {hud.theme === 'lego'
+                      ? hud.legoHero === 'tom'
+                        ? '✨ SLA'
+                        : '🔨 SLA'
+                      : '⛏️ HAK'}
                   </button>
                 )}
                 <button
