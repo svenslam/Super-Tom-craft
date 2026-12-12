@@ -21,6 +21,14 @@ export type LegoHeroId =
   | 'tom'
   | 'doctor_strange';
 
+export type PlayableCharacterId =
+  | 'tom'
+  | 'isa'
+  | 'jet'
+  | 'sylvia'
+  | 'jil'
+  | 'sven';
+
 export interface HighScoreEntry {
   id: string;
   name: string;
@@ -59,6 +67,19 @@ export interface SlimeballItem {
   vy: number;
   collected: boolean;
   bobOffset: number;
+}
+
+export interface SwampBlockEntity {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  animTimer: number;
+  bounceFlash: number;
 }
 
 export interface PickaxeItem {
@@ -361,6 +382,7 @@ export interface HudSnapshot {
   state: GAME_STATE;
   theme: GameTheme;
   legoHero: LegoHeroId;
+  playerCharacter: PlayableCharacterId;
   level: number;
   score: number;
   diamonds: number;

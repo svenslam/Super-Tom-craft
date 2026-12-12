@@ -16,6 +16,7 @@ import {
   Return2DPortal,
   SecretPipeSystem,
   SlimeballItem,
+  SwampBlockEntity,
   TILE,
   ThreeDButton,
 } from './types';
@@ -26,6 +27,7 @@ export interface BuiltLevel {
   initialLetterItems: LetterItem[];
   diamonds: DiamondItem[];
   slimeballs: SlimeballItem[];
+  swampBlocks: SwampBlockEntity[];
   pickaxeItems: PickaxeItem[];
   enemies: EnemyEntity[];
   chickens: MinecraftChicken[];
@@ -69,6 +71,8 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   const initialLetterItems: LetterItem[] = [];
   const diamonds: DiamondItem[] = [];
   const slimeballs: SlimeballItem[] = [];
+  const swampBlocks: SwampBlockEntity[] = [];
+  let nextSwampBlockId = 1;
   const pickaxeItems: PickaxeItem[] = [];
   const enemies: EnemyEntity[] = [];
   const chickens: MinecraftChicken[] = [];
@@ -189,6 +193,21 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     });
   };
 
+  const addSwampBlock = (col: number, row = 12, dir: 1 | -1 = 1) => {
+    swampBlocks.push({
+      id: nextSwampBlockId++,
+      x: col * TILE,
+      y: row * TILE,
+      z: 0,
+      w: TILE,
+      h: TILE,
+      vx: dir * 1.35,
+      vy: 0,
+      animTimer: Math.random() * 10,
+      bounceFlash: 0,
+    });
+  };
+
   const addChicken = (col: number, minCol: number, maxCol: number) => {
     const dir = nextChickenId % 2 === 0 ? -1 : 1;
     chickens.push({
@@ -259,13 +278,14 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     setBlock(31, 7, 3);
     addDiamond(27, 11);
 
-    // Extra Minecraft blokken: Diamanterts, TNT, Goudblok & Slime-blok!
+    // Extra Minecraft blokken: Diamanterts, TNT, Goudblok & vrij bewegend Swampblock!
     setBlock(31, 10, 14);
     setBlock(32, 10, 13);
     setBlock(33, 10, 4);
     setBlock(34, 10, 13);
     setBlock(35, 10, 4);
-    setBlock(36, 12, 12);
+    addSwampBlock(11, 12, 1);
+    addSwampBlock(36, 12, -1);
 
     // Minecraft planken + steen platform met letter E als cadeautje op oude plek!
     for (let c = 38; c <= 44; c++) {
@@ -286,12 +306,12 @@ export function buildLevelData(levelNum: number): BuiltLevel {
 
     addDiamond(54, 10);
 
-    // Minecraft Mijnplatform, Slime bounce-pad & Pickaxe
+    // Minecraft Mijnplatform, vrij bewegend Swampblock & Schoffel
     for (let c = 58; c <= 62; c++) {
       setBlock(c, 9, c === 58 || c === 62 ? 3 : 4);
     }
     setBlock(63, 9, 14);
-    setBlock(64, 12, 12);
+    addSwampBlock(64, 12, -1);
     addPickaxeItem(60, 8, 16);
     addDiamond(58, 8);
     addDiamond(62, 8);
@@ -364,7 +384,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     addDiamond(139, 9);
     addDiamond(140, 9);
 
-    setBlock(143, 12, 12);
+    addSwampBlock(143, 12, 1);
 
     // Minecraft platform met letter O als cadeautje op oude plek!
     for (let c = 145; c <= 151; c++) {
@@ -477,7 +497,8 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     addDiamond(24, 11);
     addDiamond(25, 11);
 
-    setBlock(32, 12, 12);
+    addSwampBlock(32, 12, 1);
+    addSwampBlock(72, 12, -1);
     for (let c = 34; c <= 40; c++) {
       setBlock(c, 7, 3);
       if (c !== 37) addDiamond(c, 6);
@@ -656,6 +677,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     initialLetterItems,
     diamonds,
     slimeballs,
+    swampBlocks,
     pickaxeItems,
     enemies,
     chickens,

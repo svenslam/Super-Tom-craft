@@ -21,6 +21,7 @@ import {
   MinecraftChicken,
   ParticleEntity,
   PickaxeItem,
+  PlayableCharacterId,
   PlayerState,
   PoisonMushroom,
   PowerupItem,
@@ -28,6 +29,7 @@ import {
   Return2DPortal,
   SecretPipeSystem,
   SlimeballItem,
+  SwampBlockEntity,
   TILE,
   ThreeDButton,
 } from './types';
@@ -36,6 +38,7 @@ export interface Render2DState {
   state: GAME_STATE;
   theme: GameTheme;
   legoHero: LegoHeroId;
+  playerCharacter: PlayableCharacterId;
   level: number;
   worldTime: number;
   logicalWidth: number;
@@ -46,6 +49,7 @@ export interface Render2DState {
   player: PlayerState;
   diamonds: DiamondItem[];
   slimeballs: SlimeballItem[];
+  swampBlocks: SwampBlockEntity[];
   pickaxeItems: PickaxeItem[];
   letterItems: LetterItem[];
   powerups: PowerupItem[];
@@ -191,8 +195,606 @@ export function render2DScene(
     ctx.fillStyle = '#dcfce7';
     ctx.fillRect(20, -12 + sp * 0.5, 2, 2);
     ctx.fillRect(13, 6 - sp * 0.5, 2, 2);
+    // Glowing green swing arc when striking!
+    if (swingOffset > 1.2) {
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(10, -2, 18, -Math.PI * 0.45, Math.PI * 0.35);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(187, 247, 208, 0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(12, -2, 21, -Math.PI * 0.35, Math.PI * 0.25);
+      ctx.stroke();
+    }
     ctx.restore();
   };
+
+  const drawFlowerWand2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+  ) => {
+    const pulse = 0.28 + Math.sin(worldTime * 0.22) * 0.14;
+    const aura = ctx.createRadialGradient(
+      hx + facing * 13,
+      hy - swingOffset - 3,
+      2,
+      hx + facing * 13,
+      hy - swingOffset - 3,
+      20,
+    );
+    aura.addColorStop(0, `rgba(244, 114, 182, ${(pulse + 0.22).toFixed(2)})`);
+    aura.addColorStop(0.6, `rgba(253, 224, 71, ${pulse.toFixed(2)})`);
+    aura.addColorStop(1, 'rgba(244, 114, 182, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(hx - 12, hy - swingOffset - 22, 46, 44);
+
+    ctx.save();
+    ctx.translate(hx, hy - swingOffset);
+    ctx.scale(facing, 1);
+    // Golden princess wand stem with leafy vine
+    ctx.fillStyle = '#ca8a04';
+    ctx.fillRect(-1, -1.5, 16, 3);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(0, -1, 14, 1.5);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(7, -4, 4, 3);
+    ctx.fillRect(10, 1.5, 4, 3);
+    // Blooming flowers at wand tip!
+    ctx.fillStyle = '#f472b6';
+    ctx.fillRect(13, -7, 4, 4);
+    ctx.fillRect(13, 3, 4, 4);
+    ctx.fillRect(10, -2, 4, 4);
+    ctx.fillRect(17, -2, 4, 4);
+    // Secondary tiny cyan & purple blossoms
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(17, -6, 3, 3);
+    ctx.fillStyle = '#c084fc';
+    ctx.fillRect(17, 3, 3, 3);
+    // Bright golden flower heart
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(14, -2, 3, 4);
+    if (swingOffset > 1.2) {
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(10, -2, 18, -Math.PI * 0.45, Math.PI * 0.35);
+      ctx.stroke();
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(21, -10, 3, 3);
+      ctx.fillRect(22, 4, 3, 3);
+    }
+    ctx.restore();
+  };
+
+  const drawLawBook2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+  ) => {
+    ctx.save();
+    ctx.translate(hx, hy - swingOffset);
+    ctx.scale(facing, 1);
+    // Golden justice aura when swinging
+    if (swingOffset > 1.2) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.36)';
+      ctx.fillRect(0, -14, 22, 26);
+    }
+    // Hardcover black law book with gold trim & cream pages
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(2, -7, 13, 14);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(2, -7, 3, 14);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(5, -5, 9, 10);
+    // Book title & golden bookmark ribbon
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(6, -3, 6, 2);
+    ctx.fillRect(6, 1, 5, 2);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(8, 6, 2, 4);
+    ctx.restore();
+  };
+
+  const drawSylviaStaff2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+  ) => {
+    ctx.save();
+    ctx.translate(hx, hy - swingOffset);
+    ctx.scale(facing, 1);
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(-1, -1.5, 16, 3);
+    ctx.fillStyle = '#99f6e4';
+    ctx.fillRect(1, -1, 12, 1.5);
+    // Shining star tip
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(13, -5, 6, 10);
+    ctx.fillRect(11, -3, 10, 6);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(14, -2, 4, 4);
+    if (swingOffset > 1.2) {
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(10, -1, 18, -Math.PI * 0.45, Math.PI * 0.35);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  const drawNurseTool2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+  ) => {
+    ctx.save();
+    ctx.translate(hx, hy - swingOffset);
+    ctx.scale(facing, 1);
+    // White & sky-blue nurse medical baton with glowing Red Cross
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-1, -1.5, 13, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(10, -7, 10, 14);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(10, -7, 10, 14);
+    // Crisp Red Cross symbol
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(14, -5, 2, 10);
+    ctx.fillRect(11, -1, 8, 2);
+    if (swingOffset > 1.2) {
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(10, 0, 17, -Math.PI * 0.4, Math.PI * 0.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  const drawSvenPunch2D = (
+    hx: number,
+    hy: number,
+    facing: 1 | -1,
+    swingOffset = 0,
+  ) => {
+    if (swingOffset <= 0.5) return;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.scale(facing, 1);
+    // Big muscular fist + golden/orange shockwave on punch!
+    ctx.fillStyle = '#f5b98b';
+    ctx.fillRect(2, -4, 7, 7);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(6, -3, 3, 5);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(8, -1, 11, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(11, -1, 14, -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const drawMinecraftHeroSprite = (
+    px: number,
+    py: number,
+    charId: PlayableCharacterId,
+    facing: 1 | -1,
+    swing: number,
+    poweredUp: boolean,
+    swingTimer: number,
+  ) => {
+    const scale = charId === 'sven' ? 2 : 1;
+    ctx.save();
+    ctx.translate(px, py);
+    if (scale !== 1) ctx.scale(scale, scale);
+
+    if (poweredUp) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+      ctx.fillRect(-2, -4, 28, 36);
+    }
+
+    const swingOffset =
+      swingTimer > 0 ? Math.sin((14 - swingTimer) * 0.35) * 11 : 0;
+    const hx = facing === 1 ? 20 : 4;
+    const hy = 15;
+
+    if (charId === 'tom') {
+      // Tom: olijfgroene jas, cargobroek, bordeaux muts, bril + groene schoffel
+      ctx.fillStyle = '#504e37';
+      ctx.fillRect(5, 20 + swing, 6, 8 - swing);
+      ctx.fillRect(13, 20 - swing, 6, 8 + swing);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(5, 22 + swing * 0.6, 6, 3);
+      ctx.fillRect(13, 22 - swing * 0.6, 6, 3);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(facing === 1 ? 6 : 16, 20, 2, 2);
+      ctx.fillStyle = '#27272a';
+      ctx.fillRect(4, 27 + swing * 0.4, 7, 3);
+      ctx.fillRect(13, 27 - swing * 0.4, 7, 3);
+
+      ctx.fillStyle = '#3c3a29';
+      ctx.fillRect(facing === 1 ? 3 : 15, 8, 6, 5);
+      ctx.fillStyle = '#5e5b41';
+      ctx.fillRect(4, 11, 16, 10);
+      ctx.fillStyle = '#474530';
+      ctx.fillRect(4, 14, 16, 2);
+      ctx.fillStyle = poweredUp ? '#facc15' : '#18181b';
+      const zipX = facing === 1 ? 13 : 9;
+      ctx.fillRect(zipX, 11, 2, 10);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(zipX, 12, 2, 2);
+
+      ctx.fillStyle = '#5e5b41';
+      ctx.fillRect(1, 12 - swing * 0.5, 3, 6);
+      ctx.fillRect(20, 12 + swing * 0.5, 3, 6);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(1, 17 - swing * 0.5, 3, 1);
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(1, 18 - swing * 0.5, 3, 2);
+      ctx.fillRect(20, 18 + swing * 0.5, 3, 2);
+
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(5, 3, 14, 9);
+
+      drawMagicHoe2D(hx, hy, facing, swingOffset, true);
+
+      ctx.fillStyle = '#6f2939';
+      ctx.fillRect(5, -3, 14, 5);
+      ctx.fillStyle = '#8b394c';
+      ctx.fillRect(7, -2, 8, 2);
+      ctx.fillStyle = '#451822';
+      ctx.fillRect(4, 1, 16, 3);
+
+      if (facing === 1) {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(11, 6, 2, 2);
+        ctx.fillRect(16, 6, 2, 2);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+        ctx.fillRect(10, 5, 4, 4);
+        ctx.fillRect(15, 5, 4, 4);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(10, 5, 4, 4);
+        ctx.strokeRect(15, 5, 4, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(14, 6, 1, 1);
+        ctx.fillStyle = '#9a5b38';
+        ctx.fillRect(13, 9, 4, 1);
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(6, 6, 2, 2);
+        ctx.fillRect(11, 6, 2, 2);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+        ctx.fillRect(5, 5, 4, 4);
+        ctx.fillRect(10, 5, 4, 4);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(5, 5, 4, 4);
+        ctx.strokeRect(10, 5, 4, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(9, 6, 1, 1);
+        ctx.fillStyle = '#9a5b38';
+        ctx.fillRect(7, 9, 4, 1);
+      }
+    } else if (charId === 'isa') {
+      // Isa als prinses met toverstaf met bloemetjes
+      ctx.fillStyle = '#9a6b2f';
+      ctx.fillRect(2, 3, 20, 17);
+      ctx.fillStyle = '#b4833e';
+      ctx.fillRect(4, 2, 16, 15);
+      // Schoentjes
+      ctx.fillStyle = '#9d174d';
+      ctx.fillRect(5 + swing * 0.3, 26, 5, 4);
+      ctx.fillRect(14 - swing * 0.3, 26, 5, 4);
+      // Roze prinsessenjurk
+      ctx.fillStyle = '#db2777';
+      ctx.fillRect(4, 13, 16, 13);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(3, 18, 18, 8);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(9, 13, 6, 12);
+      // Armen
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(1, 12 - swing * 0.4, 3, 8);
+      ctx.fillRect(20, 12 + swing * 0.4, 3, 8);
+      // Gezicht & lokken
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(5, 3, 14, 10);
+      ctx.fillStyle = '#b4833e';
+      ctx.fillRect(4, 1, 16, 4);
+      ctx.fillStyle = '#cfa15a';
+      ctx.fillRect(6, 1, 12, 2);
+      ctx.fillStyle = '#9a6b2f';
+      ctx.fillRect(4, 4, 3, 10);
+      ctx.fillRect(17, 4, 3, 10);
+      // Gouden tiara
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(8, -2, 8, 3);
+      ctx.fillRect(8, -4, 2, 2);
+      ctx.fillRect(11, -4, 2, 2);
+      ctx.fillRect(14, -4, 2, 2);
+      // Toverstaf met bloemetjes!
+      drawFlowerWand2D(hx, hy, facing, swingOffset);
+      // Ogen & lach
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(facing === 1 ? 10 : 7, 6, 2, 2);
+      ctx.fillRect(facing === 1 ? 15 : 12, 6, 2, 2);
+      ctx.fillStyle = '#be185d';
+      ctx.fillRect(facing === 1 ? 11 : 9, 9, 4, 2);
+    } else if (charId === 'jet') {
+      // Jet als advocaat: zwarte kleding + wit kraagje + wetboek!
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(5, 20 + swing, 6, 8 - swing);
+      ctx.fillRect(13, 20 - swing, 6, 8 + swing);
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(4, 27 + swing * 0.4, 7, 3);
+      ctx.fillRect(13, 27 - swing * 0.4, 7, 3);
+      // Strak zwart colbert/pak + witte blousekraag & witte bef/das
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(4, 11, 16, 11);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(4, 11, 5, 10);
+      ctx.fillRect(15, 11, 5, 10);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(facing === 1 ? 10 : 9, 11, 5, 7);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(facing === 1 ? 11 : 10, 12, 3, 5);
+      // Zwarte mouwen & handen
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(1, 12 - swing * 0.5, 3, 6);
+      ctx.fillRect(20, 12 + swing * 0.5, 3, 6);
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(1, 18 - swing * 0.5, 3, 2);
+      ctx.fillRect(20, 18 + swing * 0.5, 3, 2);
+      // Haar & hoofd
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(3, 1, 18, 12);
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(5, 3, 14, 9);
+      ctx.fillStyle = '#5c2d16';
+      ctx.fillRect(4, 0, 16, 4);
+      // Wetboek!
+      drawLawBook2D(hx, hy, facing, swingOffset);
+      // Ogen & vastberaden glimlach
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(facing === 1 ? 10 : 7, 6, 2, 2);
+      ctx.fillRect(facing === 1 ? 15 : 12, 6, 2, 2);
+      ctx.fillStyle = '#9a3412';
+      ctx.fillRect(facing === 1 ? 11 : 9, 9, 4, 1.5);
+    } else if (charId === 'sylvia') {
+      // Sylvia: stijlvol smaragdgroen/paars avonturierspak + gouden sterstaf
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(5, 20 + swing, 6, 8 - swing);
+      ctx.fillRect(13, 20 - swing, 6, 8 + swing);
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(4, 27 + swing * 0.4, 7, 3);
+      ctx.fillRect(13, 27 - swing * 0.4, 7, 3);
+      // Smaragd jasje & gouden broche
+      ctx.fillStyle = '#0d9488';
+      ctx.fillRect(4, 11, 16, 10);
+      ctx.fillStyle = '#14b8a6';
+      ctx.fillRect(6, 12, 12, 6);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(11, 13, 3, 3);
+      // Mouwen & handen
+      ctx.fillStyle = '#0d9488';
+      ctx.fillRect(1, 12 - swing * 0.5, 3, 6);
+      ctx.fillRect(20, 12 + swing * 0.5, 3, 6);
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(1, 18 - swing * 0.5, 3, 2);
+      ctx.fillRect(20, 18 + swing * 0.5, 3, 2);
+      // Warm kastanjebruin haar + hoofd
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(3, 2, 18, 13);
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(5, 3, 14, 9);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(4, 0, 16, 4);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(facing === 1 ? 6 : 15, 2, 3, 2);
+      drawSylviaStaff2D(hx, hy, facing, swingOffset);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(facing === 1 ? 10 : 7, 6, 2, 2);
+      ctx.fillRect(facing === 1 ? 15 : 12, 6, 2, 2);
+      ctx.fillStyle = '#be185d';
+      ctx.fillRect(facing === 1 ? 11 : 9, 9, 4, 1.5);
+    } else if (charId === 'jil') {
+      // Jil als verpleegster: wit verpleegsterpak + blauwe accenten + kapje met rood kruis!
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(5, 20 + swing, 6, 8 - swing);
+      ctx.fillRect(13, 20 - swing, 6, 8 + swing);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 27 + swing * 0.4, 7, 3);
+      ctx.fillRect(13, 27 - swing * 0.4, 7, 3);
+      // Wit verpleegstersuniform + lichtblauwe sjaal/stethoscoop
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 11, 16, 10);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(5, 11, 14, 3);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(10, 15, 4, 2);
+      ctx.fillRect(11, 14, 2, 4);
+      // Witte mouwen & handen
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(1, 12 - swing * 0.5, 3, 6);
+      ctx.fillRect(20, 12 + swing * 0.5, 3, 6);
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(1, 18 - swing * 0.5, 3, 2);
+      ctx.fillRect(20, 18 + swing * 0.5, 3, 2);
+      // Haar & hoofd
+      ctx.fillStyle = '#854d0e';
+      ctx.fillRect(3, 2, 18, 11);
+      ctx.fillStyle = '#fde0c2';
+      ctx.fillRect(5, 3, 14, 9);
+      // Klassiek wit verpleegsterskapje met rood kruis!
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(5, -3, 14, 5);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(5, 1, 14, 1.5);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(11, -2, 2, 4);
+      ctx.fillRect(10, -1, 4, 2);
+      drawNurseTool2D(hx, hy, facing, swingOffset);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(facing === 1 ? 10 : 7, 6, 2, 2);
+      ctx.fillRect(facing === 1 ? 15 : 12, 6, 2, 2);
+      ctx.fillStyle = '#be185d';
+      ctx.fillRect(facing === 1 ? 11 : 9, 9, 4, 1.5);
+    } else if (charId === 'sven') {
+      // Sven: 2x zo groot, brede schouders & reuzenvuisten!
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(4, 20 + swing, 7, 8 - swing);
+      ctx.fillRect(13, 20 - swing, 7, 8 + swing);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(3, 27 + swing * 0.4, 8, 3);
+      ctx.fillRect(13, 27 - swing * 0.4, 8, 3);
+      // Stoere koningsblauwe hoodie / vest met gouden streep
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(2, 10, 20, 11);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(4, 11, 16, 9);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(facing === 1 ? 13 : 9, 11, 2, 9);
+      // Brede armen & GROTE BARE VUISTEN!
+      const punchReach = swingTimer > 0 ? facing * 5 : 0;
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 11 - swing * 0.4, 3, 6);
+      ctx.fillRect(21, 11 + swing * 0.4, 3, 6);
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(facing === -1 ? -1 + punchReach : 0, 16 - swing * 0.4, 4, 4);
+      ctx.fillRect(facing === 1 ? 20 + punchReach : 20, 16 + swing * 0.4, 4, 4);
+      drawSvenPunch2D(hx + punchReach, hy + 2, facing, swingOffset);
+      // Hoofd, kort bruin haar & stoer baardje
+      ctx.fillStyle = '#f5b98b';
+      ctx.fillRect(5, 2, 14, 9);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(4, -2, 16, 5);
+      ctx.fillRect(facing === 1 ? 4 : 18, 2, 2, 4);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(facing === 1 ? 10 : 7, 8, 7, 3);
+      // Ogen
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(facing === 1 ? 10 : 7, 5, 2, 2);
+      ctx.fillRect(facing === 1 ? 15 : 12, 5, 2, 2);
+    }
+
+    ctx.restore();
+  };
+
+  const drawLuigi2D = (
+    lx: number,
+    ly: number,
+    facing: 1 | -1,
+    happyHop = 0,
+    reachingLeft = false,
+  ) => {
+    const dy = Math.floor(ly + happyHop);
+    const skin = isLego ? '#fde047' : '#fde0c2';
+
+    // Bruine schoenen
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(lx + 4, dy + 26, 6, 4);
+    ctx.fillRect(lx + 14, dy + 26, 6, 4);
+
+    // Blauwe tuinbroek (overalls) & gouden knopen
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(lx + 5, dy + 17, 14, 10);
+    ctx.fillRect(lx + 6, dy + 13, 3, 5);
+    ctx.fillRect(lx + 15, dy + 13, 3, 5);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(lx + 7, dy + 17, 2, 2);
+    ctx.fillRect(lx + 15, dy + 17, 2, 2);
+
+    // Groen shirt & zwaaiende witte handschoenen
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(lx + 4, dy + 11, 16, 7);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(lx + 1, dy + 12, 3, 6);
+    ctx.fillRect(lx + 20, dy + 12, 3, 6);
+    ctx.fillStyle = '#ffffff';
+    if (reachingLeft) {
+      ctx.fillRect(lx - 2, dy + 13, 5, 4);
+      ctx.fillRect(lx + 20, dy + 16, 4, 4);
+    } else {
+      ctx.fillRect(lx, dy + 16, 4, 4);
+      ctx.fillRect(lx + 20, dy + 16, 4, 4);
+    }
+
+    // Hoofd & bruin haar
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(lx + 4, dy + 3, 16, 8);
+    ctx.fillStyle = skin;
+    ctx.fillRect(lx + 5, dy + 3, 14, 9);
+
+    // Groene Mario-pet met klep en wit 'L' embleem!
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(lx + 4, dy - 3, 16, 6);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(facing === 1 ? lx + 12 : lx + 2, dy + 1, 10, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(lx + 9, dy - 2, 6, 4);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(lx + 11, dy - 1.5, 1.5, 3);
+    ctx.fillRect(lx + 11, dy + 0.5, 3, 1);
+
+    // Ogen, Mario-neus & bekende donkere snor!
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(lx + (facing === 1 ? 10 : 7), dy + 5, 2, 2);
+    ctx.fillRect(lx + (facing === 1 ? 15 : 12), dy + 5, 2, 2);
+    ctx.fillStyle = skin;
+    ctx.fillRect(lx + (facing === 1 ? 12 : 9), dy + 7, 3, 2);
+    ctx.fillStyle = '#291509';
+    ctx.fillRect(lx + (facing === 1 ? 9 : 7), dy + 9, 8, 2);
+  };
+
+  const getHeroName = () => {
+    if (isLego) {
+      switch (s.legoHero) {
+        case 'iron_man':
+          return 'IRON MAN';
+        case 'captain_america':
+          return 'CAPTAIN AMERICA';
+        case 'thor':
+          return 'THOR';
+        case 'hulk':
+          return 'HULK';
+        case 'doctor_strange':
+          return 'DR. STRANGE';
+        default:
+          return 'TOM';
+      }
+    }
+    switch (s.playerCharacter) {
+      case 'isa':
+        return 'ISA';
+      case 'jet':
+        return 'JET';
+      case 'sylvia':
+        return 'SYLVIA';
+      case 'jil':
+        return 'JIL';
+      case 'sven':
+        return 'SVEN';
+      default:
+        return 'TOM';
+    }
+  };
+  const rescuedIsMario = !isLego && s.playerCharacter !== 'tom';
+  const rescuedName = rescuedIsMario ? 'Luigi' : 'Isa';
 
   const drawMysterio2D = (gx: number, gy: number, gw: number, gh: number) => {
     const cx = gx + gw / 2;
@@ -1498,30 +2100,11 @@ export function render2DScene(
     const bob = Math.sin(worldTime * 0.1 + pk.bobOffset) * 4;
     const py = Math.floor(pk.y + bob);
 
-    if (isLego) {
-      if (s.legoHero === 'tom') {
-        drawMagicHoe2D(px + 2, py + 12, 1, 0, true);
-      } else {
-        drawMjolnir2D(px + 2, py + 12, 1, 0, true);
-      }
-      return;
+    if (!isLego || s.legoHero === 'tom') {
+      drawMagicHoe2D(px + 2, py + 12, 1, 0, true);
+    } else {
+      drawMjolnir2D(px + 2, py + 12, 1, 0, true);
     }
-
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-    ctx.fillRect(px - 2, py - 2, pk.w + 4, pk.h + 4);
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(px + 4, py + 16, 4, 4);
-    ctx.fillRect(px + 7, py + 13, 4, 4);
-    ctx.fillRect(px + 10, py + 10, 4, 4);
-    ctx.fillRect(px + 13, py + 7, 4, 4);
-    ctx.fillStyle = '#0284c7';
-    ctx.fillRect(px + 7, py + 2, 11, 3);
-    ctx.fillRect(px + 17, py + 4, 3, 11);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(px + 8, py + 3, 9, 3);
-    ctx.fillRect(px + 16, py + 5, 3, 9);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(px + 15, py + 4, 3, 3);
   });
 
   s.slimeballs.forEach((sb) => {
@@ -1554,6 +2137,36 @@ export function render2DScene(
       ctx.fillRect(sx + 4, sy + 4, 12, 12);
       ctx.fillStyle = '#dcfce7';
       ctx.fillRect(sx + 5, sy + 5, 4, 4);
+    }
+  });
+
+  // 7b. Vrij bewegende Swampblocks (bouncy groene slijmblokken!)
+  s.swampBlocks.forEach((sb) => {
+    const sx = Math.floor(sb.x - cameraX);
+    if (sx < -50 || sx > logicalWidth + 50) return;
+    const squish =
+      sb.bounceFlash > 0
+        ? 4
+        : Math.sin(sb.animTimer * 1.4) * 1.5;
+    const drawW = Math.round(sb.w + squish * 1.2);
+    const drawH = Math.round(sb.h - squish);
+    const drawX = Math.floor(sx - (drawW - sb.w) / 2);
+    const drawY = Math.floor(sb.y + (sb.h - drawH));
+
+    ctx.fillStyle =
+      sb.bounceFlash > 0
+        ? 'rgba(134, 239, 172, 0.45)'
+        : 'rgba(74, 222, 128, 0.24)';
+    ctx.fillRect(drawX - 3, drawY - 3, drawW + 6, drawH + 6);
+    ctx.drawImage(textures.slimeBlock, drawX, drawY, drawW, drawH);
+
+    if (isLego) {
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(drawX + 4, drawY - 4, 8, 4);
+      ctx.fillRect(drawX + drawW - 12, drawY - 4, 8, 4);
+      ctx.fillStyle = '#dcfce7';
+      ctx.fillRect(drawX + 5, drawY - 4, 5, 1.5);
+      ctx.fillRect(drawX + drawW - 11, drawY - 4, 5, 1.5);
     }
   });
 
@@ -2031,7 +2644,7 @@ export function render2DScene(
       ctx.fillRect(4, -34, 3, 11);
       ctx.fillRect(1, -35, 7, 3);
 
-      // Tom (of gekozen LEGO Marvel held) zit in de cabine als hij de heftruck bestuurt!
+      // Tom (of gekozen karakter / LEGO Marvel held) zit in de cabine als hij/zij de heftruck bestuurt!
       if (fl.active) {
         if (isLego) {
           ctx.save();
@@ -2040,28 +2653,16 @@ export function render2DScene(
           drawLegoHeroSprite(0, 0, s.legoHero, 1, 0, s.player.poweredUp, false, 0);
           ctx.restore();
         } else {
-          // Olijfgroene jas & lichaam
-          ctx.fillStyle = '#5e5b41';
-          ctx.fillRect(-13, -36, 13, 13);
-          // Arm naar stuur
-          ctx.fillStyle = '#f5b98b';
-          ctx.fillRect(-2, -33, 6, 3);
-          // Hoofd
-          ctx.fillStyle = '#f5b98b';
-          ctx.fillRect(-12, -45, 12, 9);
-          // Bordeauxrode muts
-          ctx.fillStyle = '#6f2939';
-          ctx.fillRect(-12, -50, 12, 5);
-          ctx.fillStyle = '#451822';
-          ctx.fillRect(-13, -47, 14, 3);
-          // Ogen & lichte bril
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(-4, -42, 2, 2);
-          ctx.fillStyle = 'rgba(224, 242, 254, 0.5)';
-          ctx.fillRect(-6, -43, 5, 4);
-          ctx.strokeStyle = '#cbd5e1';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(-6, -43, 5, 4);
+          ctx.save();
+          if (s.playerCharacter === 'sven') {
+            ctx.translate(-16, -54);
+            ctx.scale(0.55, 0.55);
+          } else {
+            ctx.translate(-16, -49);
+            ctx.scale(0.86, 0.86);
+          }
+          drawMinecraftHeroSprite(0, 0, s.playerCharacter, 1, 0, s.player.poweredUp, 0);
+          ctx.restore();
         }
       }
 
@@ -2266,121 +2867,15 @@ export function render2DScene(
           p.swingTimer,
         );
       } else {
-        // Golden Apple shield aura (preserves Tom's 8-bit look)
-        if (p.poweredUp) {
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
-          ctx.fillRect(px - 2, py - 4, p.w + 4, p.h + 6);
-        }
-
-        // Olijfgroene cargobroek met zwarte kniestukken & donkere werkschoenen
-        ctx.fillStyle = '#504e37';
-        ctx.fillRect(px + 5, py + 20 + swing, 6, 8 - swing);
-        ctx.fillRect(px + 13, py + 20 - swing, 6, 8 + swing);
-        // Kniestukken
-        ctx.fillStyle = '#1f2937';
-        ctx.fillRect(px + 5, py + 22 + swing * 0.6, 6, 3);
-        ctx.fillRect(px + 13, py + 22 - swing * 0.6, 6, 3);
-        // Rood/wit zaklabel op cargo-broek
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(px + (p.facing === 1 ? 6 : 16), py + 20, 2, 2);
-        // Donkere schoenen
-        ctx.fillStyle = '#27272a';
-        ctx.fillRect(px + 4, py + 27 + swing * 0.4, 7, 3);
-        ctx.fillRect(px + 13, py + 27 - swing * 0.4, 7, 3);
-
-        // Capuchonkraag achter hals
-        ctx.fillStyle = '#3c3a29';
-        ctx.fillRect(px + (p.facing === 1 ? 3 : 15), py + 8, 6, 5);
-
-        // Olijfgroene jas met zwarte rits & rood ritstrekkertje
-        ctx.fillStyle = '#5e5b41';
-        ctx.fillRect(px + 4, py + 11, 16, 10);
-        ctx.fillStyle = '#474530';
-        ctx.fillRect(px + 4, py + 14, 16, 2);
-        ctx.fillStyle = p.poweredUp ? '#facc15' : '#18181b';
-        const zipX = p.facing === 1 ? px + 13 : px + 9;
-        ctx.fillRect(zipX, py + 11, 2, 10);
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(zipX, py + 12, 2, 2);
-
-        // Mouwen (olijfgroen + rood manchet-accent + handen)
-        ctx.fillStyle = '#5e5b41';
-        ctx.fillRect(px + 1, py + 12 - swing * 0.5, 3, 6);
-        ctx.fillRect(px + 20, py + 12 + swing * 0.5, 3, 6);
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(px + 1, py + 17 - swing * 0.5, 3, 1);
-        ctx.fillStyle = '#f5b98b';
-        ctx.fillRect(px + 1, py + 18 - swing * 0.5, 3, 2);
-        ctx.fillRect(px + 20, py + 18 + swing * 0.5, 3, 2);
-
-        // Hoofd
-        ctx.fillStyle = '#f5b98b';
-        ctx.fillRect(px + 5, py + 3, 14, 9);
-
-        if (p.pickaxeUses > 0) {
-          const swingOffset =
-            p.swingTimer > 0 ? Math.sin((14 - p.swingTimer) * 0.35) * 10 : 0;
-          if (p.facing === 1) {
-            const hx = px + 21;
-            const hy = py + 11 - swingOffset;
-            ctx.fillStyle = '#92400e';
-            ctx.fillRect(hx, hy, 8, 3);
-            ctx.fillStyle = '#38bdf8';
-            ctx.fillRect(hx + 6, hy - 5, 3, 13);
-            ctx.fillStyle = '#e0f2fe';
-            ctx.fillRect(hx + 7, hy - 4, 2, 3);
-          } else {
-            const hx = px - 5;
-            const hy = py + 11 - swingOffset;
-            ctx.fillStyle = '#92400e';
-            ctx.fillRect(hx, hy, 8, 3);
-            ctx.fillStyle = '#38bdf8';
-            ctx.fillRect(hx - 1, hy - 5, 3, 13);
-            ctx.fillStyle = '#e0f2fe';
-            ctx.fillRect(hx - 1, hy - 4, 2, 3);
-          }
-        }
-
-        // Bordeauxrode gebreide muts (beanie)
-        ctx.fillStyle = '#6f2939';
-        ctx.fillRect(px + 5, py - 3, 14, 5);
-        ctx.fillStyle = '#8b394c';
-        ctx.fillRect(px + 7, py - 2, 8, 2);
-        ctx.fillStyle = '#451822';
-        ctx.fillRect(px + 4, py + 1, 16, 3);
-
-        // Vriendelijke ogen & lichte montuur-bril (geen donkere boevenrand!)
-        if (p.facing === 1) {
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(px + 11, py + 6, 2, 2);
-          ctx.fillRect(px + 16, py + 6, 2, 2);
-          ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
-          ctx.fillRect(px + 10, py + 5, 4, 4);
-          ctx.fillRect(px + 15, py + 5, 4, 4);
-          ctx.strokeStyle = '#cbd5e1';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px + 10, py + 5, 4, 4);
-          ctx.strokeRect(px + 15, py + 5, 4, 4);
-          ctx.fillStyle = '#94a3b8';
-          ctx.fillRect(px + 14, py + 6, 1, 1);
-          ctx.fillStyle = '#9a5b38';
-          ctx.fillRect(px + 13, py + 9, 4, 1);
-        } else {
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(px + 6, py + 6, 2, 2);
-          ctx.fillRect(px + 11, py + 6, 2, 2);
-          ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
-          ctx.fillRect(px + 5, py + 5, 4, 4);
-          ctx.fillRect(px + 10, py + 5, 4, 4);
-          ctx.strokeStyle = '#cbd5e1';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px + 5, py + 5, 4, 4);
-          ctx.strokeRect(px + 10, py + 5, 4, 4);
-          ctx.fillStyle = '#94a3b8';
-          ctx.fillRect(px + 9, py + 6, 1, 1);
-          ctx.fillStyle = '#9a5b38';
-          ctx.fillRect(px + 7, py + 9, 4, 1);
-        }
+        drawMinecraftHeroSprite(
+          px,
+          py,
+          s.playerCharacter,
+          p.facing,
+          swing,
+          p.poweredUp,
+          p.swingTimer,
+        );
       }
     }
   }
@@ -2412,73 +2907,77 @@ export function render2DScene(
           : ic.phase === 'waiting'
             ? -Math.abs(Math.sin(worldTime * 0.08)) * 2
             : 0;
-      const dy = Math.floor(iy + happyHop);
-
-      // Lang donkerblond haar (achterkant)
-      ctx.fillStyle = '#9a6b2f';
-      ctx.fillRect(ix + 2, dy + 3, 20, 17);
-      ctx.fillStyle = '#b4833e';
-      ctx.fillRect(ix + 4, dy + 2, 16, 15);
-
-      // Schoentjes
-      ctx.fillStyle = '#9d174d';
-      ctx.fillRect(ix + 5, dy + 26, 5, 4);
-      ctx.fillRect(ix + 14, dy + 26, 5, 4);
-
-      // Roze prinsessenjurk
-      ctx.fillStyle = '#db2777';
-      ctx.fillRect(ix + 4, dy + 13, 16, 13);
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(ix + 3, dy + 18, 18, 8);
-      ctx.fillStyle = '#fbcfe8';
-      ctx.fillRect(ix + 9, dy + 13, 6, 12);
-
-      // Armen (omhoog zwaaien bij blijdschap of schrik!)
-      const isaSkin = isLego ? '#fde047' : '#fde0c2';
-      const armUp =
-        ic.isaMood === 'shocked' || ic.phase === 'reunion'
-          ? -5 + Math.sin(worldTime * 0.3) * 2
-          : 0;
-      ctx.fillStyle = isaSkin;
-      ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
-      ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
-
-      // Gezicht
-      ctx.fillStyle = isaSkin;
-      ctx.fillRect(ix + 5, dy + 3, 14, 10);
-
-      // Donkerblond haar bovenop & lokken aan zijkant
-      ctx.fillStyle = '#b4833e';
-      ctx.fillRect(ix + 4, dy + 1, 16, 4);
-      ctx.fillStyle = '#cfa15a';
-      ctx.fillRect(ix + 6, dy + 1, 12, 2);
-      ctx.fillStyle = '#9a6b2f';
-      ctx.fillRect(ix + 4, dy + 4, 3, 10);
-      ctx.fillRect(ix + 17, dy + 4, 3, 10);
-
-      // Klein gouden kroontje / tiara
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(ix + 8, dy - 2, 8, 3);
-      ctx.fillRect(ix + 8, dy - 4, 2, 2);
-      ctx.fillRect(ix + 11, dy - 4, 2, 2);
-      ctx.fillRect(ix + 14, dy - 4, 2, 2);
-
-      // Ogen & mond (blij of geschrokken)
-      ctx.fillStyle = '#111827';
-      if (ic.isaFacing === -1) {
-        ctx.fillRect(ix + 7, dy + 6, 2, 2);
-        ctx.fillRect(ix + 12, dy + 6, 2, 2);
+      if (rescuedIsMario) {
+        drawLuigi2D(ix, iy, ic.isaFacing, happyHop, false);
       } else {
-        ctx.fillRect(ix + 10, dy + 6, 2, 2);
-        ctx.fillRect(ix + 15, dy + 6, 2, 2);
+        const dy = Math.floor(iy + happyHop);
+
+        // Lang donkerblond haar (achterkant)
+        ctx.fillStyle = '#9a6b2f';
+        ctx.fillRect(ix + 2, dy + 3, 20, 17);
+        ctx.fillStyle = '#b4833e';
+        ctx.fillRect(ix + 4, dy + 2, 16, 15);
+
+        // Schoentjes
+        ctx.fillStyle = '#9d174d';
+        ctx.fillRect(ix + 5, dy + 26, 5, 4);
+        ctx.fillRect(ix + 14, dy + 26, 5, 4);
+
+        // Roze prinsessenjurk
+        ctx.fillStyle = '#db2777';
+        ctx.fillRect(ix + 4, dy + 13, 16, 13);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(ix + 3, dy + 18, 18, 8);
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(ix + 9, dy + 13, 6, 12);
+
+        // Armen (omhoog zwaaien bij blijdschap of schrik!)
+        const isaSkin = isLego ? '#fde047' : '#fde0c2';
+        const armUp =
+          ic.isaMood === 'shocked' || ic.phase === 'reunion'
+            ? -5 + Math.sin(worldTime * 0.3) * 2
+            : 0;
+        ctx.fillStyle = isaSkin;
+        ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
+        ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
+
+        // Gezicht
+        ctx.fillStyle = isaSkin;
+        ctx.fillRect(ix + 5, dy + 3, 14, 10);
+
+        // Donkerblond haar bovenop & lokken aan zijkant
+        ctx.fillStyle = '#b4833e';
+        ctx.fillRect(ix + 4, dy + 1, 16, 4);
+        ctx.fillStyle = '#cfa15a';
+        ctx.fillRect(ix + 6, dy + 1, 12, 2);
+        ctx.fillStyle = '#9a6b2f';
+        ctx.fillRect(ix + 4, dy + 4, 3, 10);
+        ctx.fillRect(ix + 17, dy + 4, 3, 10);
+
+        // Klein gouden kroontje / tiara
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(ix + 8, dy - 2, 8, 3);
+        ctx.fillRect(ix + 8, dy - 4, 2, 2);
+        ctx.fillRect(ix + 11, dy - 4, 2, 2);
+        ctx.fillRect(ix + 14, dy - 4, 2, 2);
+
+        // Ogen & mond (blij of geschrokken)
+        ctx.fillStyle = '#111827';
+        if (ic.isaFacing === -1) {
+          ctx.fillRect(ix + 7, dy + 6, 2, 2);
+          ctx.fillRect(ix + 12, dy + 6, 2, 2);
+        } else {
+          ctx.fillRect(ix + 10, dy + 6, 2, 2);
+          ctx.fillRect(ix + 15, dy + 6, 2, 2);
+        }
+        ctx.fillStyle = ic.isaMood === 'shocked' ? '#7f1d1d' : '#be185d';
+        ctx.fillRect(
+          ix + (ic.isaFacing === -1 ? 9 : 11),
+          dy + 9,
+          ic.isaMood === 'shocked' ? 4 : 5,
+          ic.isaMood === 'shocked' ? 3 : 2,
+        );
       }
-      ctx.fillStyle = ic.isaMood === 'shocked' ? '#7f1d1d' : '#be185d';
-      ctx.fillRect(
-        ix + (ic.isaFacing === -1 ? 9 : 11),
-        dy + 9,
-        ic.isaMood === 'shocked' ? 4 : 5,
-        ic.isaMood === 'shocked' ? 3 : 2,
-      );
     }
 
     // Minecraft Nether-Ghast of LEGO Doctor Doom die Isa meeneemt!
@@ -2556,66 +3055,70 @@ export function render2DScene(
         ctx.fillRect(midX - 90, midY - 90, 180, 180);
       }
 
-      // Lang donkerblond haar (achterkant)
-      ctx.fillStyle = '#9a6b2f';
-      ctx.fillRect(ix + 2, dy + 3, 20, 17);
-      ctx.fillStyle = '#b4833e';
-      ctx.fillRect(ix + 4, dy + 2, 16, 15);
-
-      // Schoentjes
-      ctx.fillStyle = '#9d174d';
-      ctx.fillRect(ix + 5, dy + 26, 5, 4);
-      ctx.fillRect(ix + 14, dy + 26, 5, 4);
-
-      // Roze prinsessenjurk
-      ctx.fillStyle = '#db2777';
-      ctx.fillRect(ix + 4, dy + 13, 16, 13);
-      ctx.fillStyle = '#f472b6';
-      ctx.fillRect(ix + 3, dy + 18, 18, 8);
-      ctx.fillStyle = '#fbcfe8';
-      ctx.fillRect(ix + 9, dy + 13, 6, 12);
-
-      // Armen (in embrace reikt Isa lief naar Tom)
-      const isaBattleSkin = isLego ? '#fde047' : '#fde0c2';
-      const armUp =
-        fb.cutscenePhase === 'embrace'
-          ? 0
-          : -4 + Math.sin(worldTime * 0.25) * 2;
-      ctx.fillStyle = isaBattleSkin;
-      if (fb.cutscenePhase === 'embrace') {
-        ctx.fillRect(ix - 2, dy + 14, 6, 4);
-        ctx.fillRect(ix + 20, dy + 14, 3, 7);
+      if (rescuedIsMario) {
+        drawLuigi2D(ix, iy, -1, rescueHop, fb.cutscenePhase === 'embrace');
       } else {
-        ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
-        ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
+        // Lang donkerblond haar (achterkant)
+        ctx.fillStyle = '#9a6b2f';
+        ctx.fillRect(ix + 2, dy + 3, 20, 17);
+        ctx.fillStyle = '#b4833e';
+        ctx.fillRect(ix + 4, dy + 2, 16, 15);
+
+        // Schoentjes
+        ctx.fillStyle = '#9d174d';
+        ctx.fillRect(ix + 5, dy + 26, 5, 4);
+        ctx.fillRect(ix + 14, dy + 26, 5, 4);
+
+        // Roze prinsessenjurk
+        ctx.fillStyle = '#db2777';
+        ctx.fillRect(ix + 4, dy + 13, 16, 13);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(ix + 3, dy + 18, 18, 8);
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(ix + 9, dy + 13, 6, 12);
+
+        // Armen (in embrace reikt Isa lief naar Tom)
+        const isaBattleSkin = isLego ? '#fde047' : '#fde0c2';
+        const armUp =
+          fb.cutscenePhase === 'embrace'
+            ? 0
+            : -4 + Math.sin(worldTime * 0.25) * 2;
+        ctx.fillStyle = isaBattleSkin;
+        if (fb.cutscenePhase === 'embrace') {
+          ctx.fillRect(ix - 2, dy + 14, 6, 4);
+          ctx.fillRect(ix + 20, dy + 14, 3, 7);
+        } else {
+          ctx.fillRect(ix + 1, dy + 12 + armUp, 3, 8);
+          ctx.fillRect(ix + 20, dy + 12 + armUp, 3, 8);
+        }
+
+        // Gezicht
+        ctx.fillStyle = isaBattleSkin;
+        ctx.fillRect(ix + 5, dy + 3, 14, 10);
+
+        // Donkerblond haar bovenop & lokken aan zijkant
+        ctx.fillStyle = '#b4833e';
+        ctx.fillRect(ix + 4, dy + 1, 16, 4);
+        ctx.fillStyle = '#cfa15a';
+        ctx.fillRect(ix + 6, dy + 1, 12, 2);
+        ctx.fillStyle = '#9a6b2f';
+        ctx.fillRect(ix + 4, dy + 4, 3, 10);
+        ctx.fillRect(ix + 17, dy + 4, 3, 10);
+
+        // Klein gouden kroontje / tiara
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(ix + 8, dy - 2, 8, 3);
+        ctx.fillRect(ix + 8, dy - 4, 2, 2);
+        ctx.fillRect(ix + 11, dy - 4, 2, 2);
+        ctx.fillRect(ix + 14, dy - 4, 2, 2);
+
+        // Ogen & mond (kijkt links naar held)
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(ix + 7, dy + 6, 2, 2);
+        ctx.fillRect(ix + 12, dy + 6, 2, 2);
+        ctx.fillStyle = moodHappy ? '#be185d' : '#7f1d1d';
+        ctx.fillRect(ix + 9, dy + 9, moodHappy ? 5 : 4, moodHappy ? 2 : 3);
       }
-
-      // Gezicht
-      ctx.fillStyle = isaBattleSkin;
-      ctx.fillRect(ix + 5, dy + 3, 14, 10);
-
-      // Donkerblond haar bovenop & lokken aan zijkant
-      ctx.fillStyle = '#b4833e';
-      ctx.fillRect(ix + 4, dy + 1, 16, 4);
-      ctx.fillStyle = '#cfa15a';
-      ctx.fillRect(ix + 6, dy + 1, 12, 2);
-      ctx.fillStyle = '#9a6b2f';
-      ctx.fillRect(ix + 4, dy + 4, 3, 10);
-      ctx.fillRect(ix + 17, dy + 4, 3, 10);
-
-      // Klein gouden kroontje / tiara
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(ix + 8, dy - 2, 8, 3);
-      ctx.fillRect(ix + 8, dy - 4, 2, 2);
-      ctx.fillRect(ix + 11, dy - 4, 2, 2);
-      ctx.fillRect(ix + 14, dy - 4, 2, 2);
-
-      // Ogen & mond (kijkt links naar Tom)
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(ix + 7, dy + 6, 2, 2);
-      ctx.fillRect(ix + 12, dy + 6, 2, 2);
-      ctx.fillStyle = moodHappy ? '#be185d' : '#7f1d1d';
-      ctx.fillRect(ix + 9, dy + 9, moodHappy ? 5 : 4, moodHappy ? 2 : 3);
 
       // Gloeiende Paarse Nether-Kooi om Isa heen zolang baas niet verslagen is
       if (!fb.cageBroken) {
@@ -2642,10 +3145,10 @@ export function render2DScene(
         ctx.fillRect(cageX, cageY, cageW, 4);
       }
 
-      // Grote kloppende hartjes tussen Tom & Isa tijdens embrace
+      // Grote kloppende hartjes of Mario-ster tussen speler & geredde held tijdens embrace
       if (fb.cutscenePhase === 'embrace') {
         const px = Math.floor(s.player.x - cameraX);
-        const hx = Math.floor((px + 12 + ix + 12) / 2);
+        const hx = Math.floor((px + s.player.w / 2 + ix + 12) / 2);
         const hy = Math.floor(dy - 36 - Math.abs(Math.sin(worldTime * 0.12)) * 5);
         const heartScale = 1 + Math.sin(worldTime * 0.16) * 0.12;
         ctx.save();
@@ -2654,9 +3157,9 @@ export function render2DScene(
         ctx.font = '900 24px "Courier New", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.fillText('♥', 1.5, 1.5);
-        ctx.fillStyle = '#fb7185';
-        ctx.fillText('♥', 0, 0);
+        ctx.fillText(rescuedIsMario ? '★' : '♥', 1.5, 1.5);
+        ctx.fillStyle = rescuedIsMario ? '#fde047' : '#fb7185';
+        ctx.fillText(rescuedIsMario ? '★' : '♥', 0, 0);
         ctx.restore();
       }
     }
@@ -2839,20 +3342,20 @@ export function render2DScene(
             : 0;
       const dy = Math.floor(iy + happyHop);
 
-      const badgeW = 40;
+      const badgeW = Math.max(40, ctx.measureText(rescuedName).width + 18);
       const badgeH = 16;
       const badgeX = ix + 12 - badgeW / 2;
       const badgeY =
         ic.phase === 'abduct' ? dy + 34 : dy - 24;
       ctx.fillStyle = 'rgba(17, 24, 39, 0.94)';
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
-      ctx.strokeStyle = '#f472b6';
+      ctx.strokeStyle = rescuedIsMario ? '#22c55e' : '#f472b6';
       ctx.lineWidth = 2;
       ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
       ctx.fillStyle = '#fde047';
       ctx.font = '900 11px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('Isa', ix + 12, badgeY + 12);
+      ctx.fillText(rescuedName, ix + 12, badgeY + 12);
 
       if (ic.speechText) {
         ctx.font = 'bold 12px "Courier New", monospace';
@@ -2900,19 +3403,19 @@ export function render2DScene(
             : 0;
       const dy = Math.floor(iy + rescueHop);
 
-      const badgeW = 40;
+      const badgeW = Math.max(40, ctx.measureText(rescuedName).width + 18);
       const badgeH = 16;
       const badgeX = ix + 12 - badgeW / 2;
       const badgeY = (fb.cageBroken ? dy : iy - 10) - 22;
       ctx.fillStyle = 'rgba(17, 24, 39, 0.94)';
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
-      ctx.strokeStyle = '#f472b6';
+      ctx.strokeStyle = rescuedIsMario ? '#22c55e' : '#f472b6';
       ctx.lineWidth = 2;
       ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
       ctx.fillStyle = '#fde047';
       ctx.font = '900 11px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('Isa', ix + 12, badgeY + 12);
+      ctx.fillText(rescuedName, ix + 12, badgeY + 12);
 
       let isaBox: { x: number; y: number; w: number } | null = null;
       if (fb.speechText) {
@@ -2963,7 +3466,7 @@ export function render2DScene(
           '#fef9c3',
           '#eab308',
           '#713f12',
-          px + 12,
+          px + s.player.w / 2,
           true,
         );
       }
@@ -2984,14 +3487,18 @@ export function render2DScene(
         ctx.font = '900 17px "Courier New", monospace';
         ctx.fillStyle = '#fde047';
         ctx.fillText(
-          '✨ TOM & ISA — VOOR ALTIJD SAMEN ✨',
+          rescuedIsMario
+            ? `✨ ${getHeroName()} & LUIGI — HELDEN TEAM! ✨`
+            : `✨ ${getHeroName()} & ISA — VOOR ALTIJD SAMEN ✨`,
           logicalWidth / 2,
           by + 25,
         );
         ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.fillStyle = '#fbcfe8';
+        ctx.fillStyle = rescuedIsMario ? '#86efac' : '#fbcfe8';
         ctx.fillText(
-          '♥ EEN HELDHAFTIGE OVERWINNING ♥',
+          rescuedIsMario
+            ? '★ EEN SUPER MARIO & MINECRAFT OVERWINNING ★'
+            : '♥ EEN HELDHAFTIGE OVERWINNING ♥',
           logicalWidth / 2,
           by + 44,
         );

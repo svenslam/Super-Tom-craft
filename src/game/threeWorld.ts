@@ -17,12 +17,14 @@ import {
   PORTAL_2D_COL,
   ParticleEntity,
   PickaxeItem,
+  PlayableCharacterId,
   PlayerState,
   PoisonMushroom,
   PowerupItem,
   RedstoneSystem,
   Return2DPortal,
   SlimeballItem,
+  SwampBlockEntity,
   TILE,
   ThreeDButton,
 } from './types';
@@ -31,6 +33,7 @@ export interface ThreeWorldSyncState {
   level: number;
   theme: GameTheme;
   legoHero: LegoHeroId;
+  playerCharacter: PlayableCharacterId;
   buildId: number;
   worldTime: number;
   viewMode: 'first-person' | 'third-person';
@@ -39,6 +42,7 @@ export interface ThreeWorldSyncState {
   player: PlayerState;
   diamonds: DiamondItem[];
   slimeballs: SlimeballItem[];
+  swampBlocks: SwampBlockEntity[];
   pickaxeItems: PickaxeItem[];
   letterItems: LetterItem[];
   powerups: PowerupItem[];
@@ -107,6 +111,7 @@ export class ThreeWorldRenderer {
   private dynamicBlockMeshes = new Map<string, THREE.Mesh[]>();
   private diamondMeshes = new Map<number, THREE.Group>();
   private slimeballMeshes = new Map<number, THREE.Group>();
+  private swampBlockMeshes = new Map<number, THREE.Group>();
   private pickaxePickupMeshes = new Map<number, THREE.Group>();
   private letterPickupMeshes = new Map<number, THREE.Group>();
   private powerupMeshes = new Map<number, THREE.Group>();
@@ -151,6 +156,7 @@ export class ThreeWorldRenderer {
   private builtLevelSignature = '';
   private currentTheme: GameTheme = 'minecraft';
   private currentLegoHero: LegoHeroId = 'iron_man';
+  private currentCharacter: PlayableCharacterId = 'tom';
   private knownRedstoneActiveIds = new Set<string>();
   private walkBobPhase = 0;
 
@@ -273,8 +279,8 @@ export class ThreeWorldRenderer {
     this.viewModelGroup.position.set(0.46, -0.4, -0.68);
     this.camera.add(this.viewModelGroup);
     this.scene.add(this.tomGroup);
-    this.buildFirstPersonViewModel('minecraft', 'iron_man');
-    this.buildThirdPersonTomModel('minecraft', 'iron_man');
+    this.buildFirstPersonViewModel('minecraft', 'iron_man', 'tom');
+    this.buildThirdPersonTomModel('minecraft', 'iron_man', 'tom');
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -479,9 +485,128 @@ export class ThreeWorldRenderer {
     return grp;
   }
 
+  private buildFlowerWandMeshGroup(scale = 1): THREE.Group {
+    const grp = new THREE.Group();
+    const stemMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.25,
+      metalness: 0.65,
+    });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 });
+    const pinkMat = new THREE.MeshStandardMaterial({
+      color: 0xf472b6,
+      emissive: 0xdb2777,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+    });
+    const cyanMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.4,
+      roughness: 0.3,
+    });
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.2,
+      roughness: 0.15,
+    });
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025 * scale, 0.03 * scale, 0.54 * scale, 8),
+      stemMat,
+    );
+    rod.position.set(0, 0.14 * scale, 0);
+    const leaf1 = new THREE.Mesh(new THREE.BoxGeometry(0.1 * scale, 0.04 * scale, 0.05 * scale), leafMat);
+    leaf1.position.set(0.05 * scale, 0.28 * scale, 0);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.075 * scale, 0), coreMat);
+    core.position.set(0, 0.44 * scale, 0);
+    grp.add(rod, leaf1, core);
+    const petalOffsets: Array<[number, number, number, THREE.Material]> = [
+      [0.09, 0.44, 0, pinkMat],
+      [-0.09, 0.44, 0, pinkMat],
+      [0, 0.44, 0.09, cyanMat],
+      [0, 0.44, -0.09, cyanMat],
+      [0, 0.52, 0, pinkMat],
+    ];
+    petalOffsets.forEach(([px, py, pz, mat]) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.08 * scale, 0.08 * scale, 0.08 * scale), mat);
+      p.position.set(px * scale, py * scale, pz * scale);
+      grp.add(p);
+    });
+    return grp;
+  }
+
+  private buildLawBookMeshGroup(scale = 1): THREE.Group {
+    const grp = new THREE.Group();
+    const coverMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 });
+    const pagesMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.45,
+      metalness: 0.7,
+      roughness: 0.25,
+    });
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(0.28 * scale, 0.34 * scale, 0.1 * scale), coverMat);
+    cover.position.set(0, 0.16 * scale, 0);
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.24 * scale, 0.3 * scale, 0.085 * scale), pagesMat);
+    pages.position.set(0.02 * scale, 0.16 * scale, 0);
+    const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.14 * scale, 0.08 * scale, 0.11 * scale), goldMat);
+    emblem.position.set(0, 0.2 * scale, 0);
+    grp.add(cover, pages, emblem);
+    return grp;
+  }
+
+  private buildStarStaffMeshGroup(scale = 1): THREE.Group {
+    const grp = new THREE.Group();
+    const rodMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.35 });
+    const starMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 1.1,
+      metalness: 0.65,
+      roughness: 0.2,
+    });
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.026 * scale, 0.03 * scale, 0.56 * scale, 8),
+      rodMat,
+    );
+    rod.position.set(0, 0.14 * scale, 0);
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11 * scale, 0), starMat);
+    star.position.set(0, 0.45 * scale, 0);
+    grp.add(rod, star);
+    return grp;
+  }
+
+  private buildNurseStaffMeshGroup(scale = 1): THREE.Group {
+    const grp = new THREE.Group();
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+    const redCrossMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+    });
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.026 * scale, 0.03 * scale, 0.46 * scale, 8),
+      shaftMat,
+    );
+    rod.position.set(0, 0.1 * scale, 0);
+    const medBox = new THREE.Mesh(new THREE.BoxGeometry(0.22 * scale, 0.22 * scale, 0.1 * scale), whiteMat);
+    medBox.position.set(0, 0.38 * scale, 0);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.055 * scale, 0.16 * scale, 0.12 * scale), redCrossMat);
+    crossV.position.set(0, 0.38 * scale, 0);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.16 * scale, 0.055 * scale, 0.12 * scale), redCrossMat);
+    crossH.position.set(0, 0.38 * scale, 0);
+    grp.add(rod, medBox, crossV, crossH);
+    return grp;
+  }
+
   private buildFirstPersonViewModel(
     theme: GameTheme = 'minecraft',
     legoHero: LegoHeroId = 'iron_man',
+    playerCharacter: PlayableCharacterId = 'tom',
   ) {
     this.clearGroup(this.viewModelGroup);
     this.clearGroup(this.viewModelHand);
@@ -511,8 +636,24 @@ export class ThreeWorldRenderer {
         sleeveHex = 0x1d4ed8;
         handHex = 0xfde047;
       }
+    } else if (playerCharacter === 'isa') {
+      sleeveHex = 0xdb2777;
+      handHex = 0xfde0c2;
+    } else if (playerCharacter === 'jet') {
+      sleeveHex = 0x111827;
+      handHex = 0xf5b98b;
+    } else if (playerCharacter === 'sylvia') {
+      sleeveHex = 0x0d9488;
+      handHex = 0xfde0c2;
+    } else if (playerCharacter === 'jil') {
+      sleeveHex = 0xffffff;
+      handHex = 0xfde0c2;
+    } else if (playerCharacter === 'sven') {
+      sleeveHex = 0x1d4ed8;
+      handHex = 0xf5b98b;
     }
 
+    const isSven = !isLego && playerCharacter === 'sven';
     const sleeveMat = new THREE.MeshStandardMaterial({
       color: sleeveHex,
       roughness: isLego ? 0.28 : 0.78,
@@ -523,58 +664,55 @@ export class ThreeWorldRenderer {
       roughness: isLego ? 0.28 : 0.75,
       metalness: isLego && legoHero === 'iron_man' ? 0.5 : 0.02,
     });
-    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.26), sleeveMat);
+    const armScale = isSven ? 1.55 : 1;
+    const sleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14 * armScale, 0.14 * armScale, 0.26 * armScale),
+      sleeveMat,
+    );
     sleeve.position.set(0.05, -0.08, 0.14);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.24), skinMat);
+    const arm = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11 * armScale, 0.11 * armScale, 0.24 * armScale),
+      skinMat,
+    );
     arm.position.set(0.02, -0.03, -0.02);
     this.viewModelHand.add(sleeve, arm);
     this.viewModelHand.rotation.set(0.35, -0.45, 0.15);
     this.viewModelGroup.add(this.viewModelHand);
 
-    if (isLego) {
-      const weapon =
-        legoHero === 'tom'
-          ? this.buildMagicHoeMeshGroup(0.95)
-          : this.buildMjolnirMeshGroup(0.95);
+    if (isSven) {
+      const fist = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), skinMat);
+      fist.position.set(0.01, -0.01, -0.18);
+      this.viewModelHand.add(fist);
+    } else if (isLego && legoHero !== 'tom') {
+      const weapon = this.buildMjolnirMeshGroup(0.95);
       weapon.position.set(0, 0.04, -0.1);
       weapon.rotation.x = -0.35;
       this.viewModelPickaxe.add(weapon);
+    } else if (!isLego && playerCharacter === 'isa') {
+      const wand = this.buildFlowerWandMeshGroup(0.95);
+      wand.position.set(0, 0.04, -0.1);
+      wand.rotation.x = -0.35;
+      this.viewModelPickaxe.add(wand);
+    } else if (!isLego && playerCharacter === 'jet') {
+      const book = this.buildLawBookMeshGroup(0.95);
+      book.position.set(0, 0.04, -0.12);
+      book.rotation.set(-0.2, 0.4, 0);
+      this.viewModelPickaxe.add(book);
+    } else if (!isLego && playerCharacter === 'sylvia') {
+      const staff = this.buildStarStaffMeshGroup(0.95);
+      staff.position.set(0, 0.04, -0.1);
+      staff.rotation.x = -0.35;
+      this.viewModelPickaxe.add(staff);
+    } else if (!isLego && playerCharacter === 'jil') {
+      const nurse = this.buildNurseStaffMeshGroup(0.95);
+      nurse.position.set(0, 0.04, -0.1);
+      nurse.rotation.x = -0.35;
+      this.viewModelPickaxe.add(nurse);
     } else {
-      const handleMat = new THREE.MeshStandardMaterial({
-        color: 0x78350f,
-        roughness: 0.85,
-        metalness: 0.05,
-      });
-      const diamondMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        roughness: 0.16,
-        metalness: 0.55,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.28,
-      });
-      const tipMat = new THREE.MeshStandardMaterial({
-        color: 0xe0f2fe,
-        roughness: 0.1,
-        metalness: 0.75,
-      });
-
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 0.045), handleMat);
-      shaft.position.set(0, 0.18, -0.08);
-      shaft.rotation.x = -0.3;
-
-      const headCenter = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.26), diamondMat);
-      headCenter.position.set(0, 0.36, -0.14);
-      headCenter.rotation.x = -0.3;
-
-      const tipFront = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.11), tipMat);
-      tipFront.position.set(0, 0.31, -0.29);
-      tipFront.rotation.x = 0.25;
-
-      const tipBack = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.11), tipMat);
-      tipBack.position.set(0, 0.37, 0.02);
-      tipBack.rotation.x = -0.75;
-
-      this.viewModelPickaxe.add(shaft, headCenter, tipFront, tipBack);
+      const hoe = this.buildMagicHoeMeshGroup(0.95);
+      hoe.position.set(0, 0.04, -0.1);
+      hoe.rotation.x = -0.35;
+      this.viewModelPickaxe.add(hoe);
     }
     this.viewModelHand.add(this.viewModelPickaxe);
   }
@@ -891,6 +1029,7 @@ export class ThreeWorldRenderer {
   private buildThirdPersonTomModel(
     theme: GameTheme = 'minecraft',
     legoHero: LegoHeroId = 'iron_man',
+    playerCharacter: PlayableCharacterId = 'tom',
   ) {
     this.clearGroup(this.tomGroup);
     this.clearGroup(this.tomLeftLeg);
@@ -898,6 +1037,7 @@ export class ThreeWorldRenderer {
     this.clearGroup(this.tomLeftArm);
     this.clearGroup(this.tomRightArm);
     this.clearGroup(this.tomPickaxeGroup);
+    this.tomGroup.scale.setScalar(1);
 
     if (theme === 'lego') {
       const built = this.buildLegoMinifigComposite(legoHero, true);
@@ -934,142 +1074,227 @@ export class ThreeWorldRenderer {
       return;
     }
 
-    this.tomTorsoBaseColor = 0x5e5b41;
-    // Composite 3D voxel Tom matching Tom8bit_7e2458ef.jpg (burgundy beanie, light wireframe glasses, olive jacket & cargo pants)
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x504e37, roughness: 0.8 });
-    const kneePadMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.7 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.85 });
-    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x5e5b41, roughness: 0.75 });
-    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x45432f, roughness: 0.8 });
-    const zipMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
-    const redAccentMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5b98b, roughness: 0.75 });
-    const beanieMat = new THREE.MeshStandardMaterial({ color: 0x6f2939, roughness: 0.75 });
-    const beanieBrimMat = new THREE.MeshStandardMaterial({ color: 0x451822, roughness: 0.8 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
-    const lightFrameMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      roughness: 0.25,
-      metalness: 0.5,
-    });
-    const lensGlassMat = new THREE.MeshStandardMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.35,
-      roughness: 0.1,
-    });
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
-    const diamondMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.15,
-      metalness: 0.7,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.3,
-    });
+    const mat = (color: number, roughness = 0.78) =>
+      new THREE.MeshStandardMaterial({ color, roughness });
 
-    // Legs with knee pads & boots (pivoted at hip y = 0.38)
+    const isSven = playerCharacter === 'sven';
+    if (isSven) {
+      this.tomGroup.scale.setScalar(2.0);
+    }
+
+    let pantsHex = 0x504e37;
+    let bootHex = 0x27272a;
+    let jacketHex = 0x5e5b41;
+    let skinHex = 0xf5b98b;
+    if (playerCharacter === 'isa') {
+      pantsHex = 0xdb2777;
+      bootHex = 0x9d174d;
+      jacketHex = 0xf472b6;
+      skinHex = 0xfde0c2;
+    } else if (playerCharacter === 'jet') {
+      pantsHex = 0x0f172a;
+      bootHex = 0x020617;
+      jacketHex = 0x111827;
+      skinHex = 0xf5b98b;
+    } else if (playerCharacter === 'sylvia') {
+      pantsHex = 0x1e3a8a;
+      bootHex = 0x451a03;
+      jacketHex = 0x0d9488;
+      skinHex = 0xfde0c2;
+    } else if (playerCharacter === 'jil') {
+      pantsHex = 0xe0f2fe;
+      bootHex = 0xffffff;
+      jacketHex = 0xffffff;
+      skinHex = 0xfde0c2;
+    } else if (playerCharacter === 'sven') {
+      pantsHex = 0x1e293b;
+      bootHex = 0x0f172a;
+      jacketHex = 0x1d4ed8;
+      skinHex = 0xf5b98b;
+    }
+
+    this.tomTorsoBaseColor = jacketHex;
+    const pantsMat = mat(pantsHex, 0.8);
+    const bootMat = mat(bootHex, 0.85);
+    const jacketMat = mat(jacketHex, 0.75);
+    const skinMat = mat(skinHex, 0.75);
+    const eyeMat = mat(0x1e293b, 0.4);
+
     const legGeo = new THREE.BoxGeometry(0.2, 0.3, 0.22);
-    const kneeGeo = new THREE.BoxGeometry(0.18, 0.11, 0.05);
     const bootGeo = new THREE.BoxGeometry(0.21, 0.09, 0.26);
 
     const lLeg = new THREE.Mesh(legGeo, pantsMat);
     lLeg.position.y = -0.15;
-    const lKnee = new THREE.Mesh(kneeGeo, kneePadMat);
-    lKnee.position.set(0, -0.18, 0.1);
     const lBoot = new THREE.Mesh(bootGeo, bootMat);
     lBoot.position.set(0, -0.34, 0.02);
     this.tomLeftLeg.position.set(-0.12, 0.38, 0);
-    this.tomLeftLeg.add(lLeg, lKnee, lBoot);
+    this.tomLeftLeg.add(lLeg, lBoot);
 
     const rLeg = new THREE.Mesh(legGeo, pantsMat);
     rLeg.position.y = -0.15;
-    const rKnee = new THREE.Mesh(kneeGeo, kneePadMat);
-    rKnee.position.set(0, -0.18, 0.1);
     const rBoot = new THREE.Mesh(bootGeo, bootMat);
     rBoot.position.set(0, -0.34, 0.02);
     this.tomRightLeg.position.set(0.12, 0.38, 0);
-    this.tomRightLeg.add(rLeg, rKnee, rBoot);
+    this.tomRightLeg.add(rLeg, rBoot);
 
-    // Olive-khaki hooded jacket torso + center zipper + red pull + hood behind neck
-    this.tomTorsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), jacketMat);
+    this.tomTorsoMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(isSven ? 0.52 : 0.46, 0.44, 0.28),
+      jacketMat,
+    );
     this.tomTorsoMesh.position.set(0, 0.6, 0);
 
-    const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.02), zipMat);
-    zipper.position.set(0, 0.6, 0.145);
-    const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.03), redAccentMat);
-    zipPull.position.set(0, 0.77, 0.15);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.16), hoodMat);
-    hood.position.set(0, 0.85, -0.12);
-
-    // Arms (olive-khaki sleeves + peach hands, pivoted at shoulder y = 0.78)
     const sleeveGeo = new THREE.BoxGeometry(0.15, 0.26, 0.17);
-    const handGeo = new THREE.BoxGeometry(0.12, 0.11, 0.13);
+    const handGeo = isSven
+      ? new THREE.BoxGeometry(0.17, 0.15, 0.17)
+      : new THREE.BoxGeometry(0.12, 0.11, 0.13);
 
     const lSleeve = new THREE.Mesh(sleeveGeo, jacketMat);
     lSleeve.position.y = -0.11;
     const lHand = new THREE.Mesh(handGeo, skinMat);
     lHand.position.y = -0.28;
-    this.tomLeftArm.position.set(-0.31, 0.78, 0);
+    this.tomLeftArm.position.set(isSven ? -0.34 : -0.31, 0.78, 0);
     this.tomLeftArm.add(lSleeve, lHand);
 
     const rSleeve = new THREE.Mesh(sleeveGeo, jacketMat);
     rSleeve.position.y = -0.11;
     const rHand = new THREE.Mesh(handGeo, skinMat);
     rHand.position.y = -0.28;
-    this.tomRightArm.position.set(0.31, 0.78, 0);
+    this.tomRightArm.position.set(isSven ? 0.34 : 0.31, 0.78, 0);
     this.tomRightArm.add(rSleeve, rHand);
 
-    // Pickaxe in Tom's right hand
-    const pkHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), handleMat);
-    pkHandle.position.set(0, -0.32, 0.16);
-    pkHandle.rotation.x = Math.PI / 2.4;
-    const pkHead = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.07), diamondMat);
-    pkHead.position.set(0, -0.36, 0.35);
-    this.tomPickaxeGroup.add(pkHandle, pkHead);
-    this.tomRightArm.add(this.tomPickaxeGroup);
+    if (!isSven) {
+      let weapon: THREE.Group;
+      if (playerCharacter === 'isa') weapon = this.buildFlowerWandMeshGroup(0.95);
+      else if (playerCharacter === 'jet') weapon = this.buildLawBookMeshGroup(0.95);
+      else if (playerCharacter === 'sylvia') weapon = this.buildStarStaffMeshGroup(0.95);
+      else if (playerCharacter === 'jil') weapon = this.buildNurseStaffMeshGroup(0.95);
+      else weapon = this.buildMagicHoeMeshGroup(0.95);
+      weapon.position.set(0, -0.28, 0.12);
+      weapon.rotation.x = Math.PI / 2.2;
+      this.tomPickaxeGroup.add(weapon);
+      this.tomRightArm.add(this.tomPickaxeGroup);
+    }
 
-    // Head, Friendly Eyes, Light Wireframe Glasses & Burgundy Knit Beanie
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.4), skinMat);
     head.position.set(0, 1.0, 0);
-
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), eyeMat);
     eyeL.position.set(-0.09, 1.03, 0.195);
     const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), eyeMat);
     eyeR.position.set(0.09, 1.03, 0.195);
 
-    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.02), lensGlassMat);
-    lensL.position.set(-0.09, 1.03, 0.215);
-    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.02), lensGlassMat);
-    lensR.position.set(0.09, 1.03, 0.215);
-    const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.025), lightFrameMat);
-    rimTop.position.set(0, 1.075, 0.215);
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.025), lightFrameMat);
-    bridge.position.set(0, 1.04, 0.215);
-
-    const beanieBrim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.44), beanieBrimMat);
-    beanieBrim.position.set(0, 1.18, 0);
-    const beanieCrown = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.38), beanieMat);
-    beanieCrown.position.set(0, 1.29, 0);
-
     this.tomGroup.add(
       this.tomLeftLeg,
       this.tomRightLeg,
       this.tomTorsoMesh,
-      zipper,
-      zipPull,
-      hood,
       this.tomLeftArm,
       this.tomRightArm,
       head,
       eyeL,
       eyeR,
-      lensL,
-      lensR,
-      rimTop,
-      bridge,
-      beanieBrim,
-      beanieCrown,
     );
+
+    if (playerCharacter === 'tom') {
+      const kneePadMat = mat(0x1f2937, 0.7);
+      const hoodMat = mat(0x45432f, 0.8);
+      const zipMat = mat(0x18181b, 0.5);
+      const redAccentMat = mat(0xdc2626, 0.5);
+      const beanieMat = mat(0x6f2939, 0.75);
+      const beanieBrimMat = mat(0x451822, 0.8);
+      const lightFrameMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        roughness: 0.25,
+        metalness: 0.5,
+      });
+      const lensGlassMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.35,
+        roughness: 0.1,
+      });
+      const lKnee = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.05), kneePadMat);
+      lKnee.position.set(0, -0.18, 0.1);
+      this.tomLeftLeg.add(lKnee);
+      const rKnee = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.05), kneePadMat);
+      rKnee.position.set(0, -0.18, 0.1);
+      this.tomRightLeg.add(rKnee);
+      const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.02), zipMat);
+      zipper.position.set(0, 0.6, 0.145);
+      const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.03), redAccentMat);
+      zipPull.position.set(0, 0.77, 0.15);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.16), hoodMat);
+      hood.position.set(0, 0.85, -0.12);
+      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.02), lensGlassMat);
+      lensL.position.set(-0.09, 1.03, 0.215);
+      const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.02), lensGlassMat);
+      lensR.position.set(0.09, 1.03, 0.215);
+      const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.025), lightFrameMat);
+      rimTop.position.set(0, 1.075, 0.215);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.025), lightFrameMat);
+      bridge.position.set(0, 1.04, 0.215);
+      const beanieBrim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.44), beanieBrimMat);
+      beanieBrim.position.set(0, 1.18, 0);
+      const beanieCrown = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.38), beanieMat);
+      beanieCrown.position.set(0, 1.29, 0);
+      this.tomGroup.add(zipper, zipPull, hood, lensL, lensR, rimTop, bridge, beanieBrim, beanieCrown);
+    } else if (playerCharacter === 'isa') {
+      const hairMat = mat(0xb4833e, 0.7);
+      const crownMat = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.35,
+        metalness: 0.7,
+        roughness: 0.2,
+      });
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.28, 0.34), mat(0xdb2777));
+      skirt.position.set(0, 0.34, 0);
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.16), hairMat);
+      hairBack.position.set(0, 0.92, -0.15);
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.12, 0.43), hairMat);
+      hairTop.position.set(0, 1.2, 0);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), crownMat);
+      crown.position.set(0, 1.32, 0);
+      this.tomGroup.add(skirt, hairBack, hairTop, crown);
+    } else if (playerCharacter === 'jet') {
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.04), mat(0xf8fafc));
+      collar.position.set(0, 0.67, 0.14);
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.42), mat(0x5c2d16));
+      hairTop.position.set(0, 1.2, 0);
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.14), mat(0x451a03));
+      hairBack.position.set(0, 0.98, -0.16);
+      this.tomGroup.add(collar, hairTop, hairBack);
+    } else if (playerCharacter === 'sylvia') {
+      const hairMat = mat(0x92400e, 0.72);
+      const brooch = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.04), mat(0xfacc15, 0.25));
+      brooch.position.set(0, 0.68, 0.145);
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.42), hairMat);
+      hairTop.position.set(0, 1.2, 0);
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.15), hairMat);
+      hairBack.position.set(0, 0.94, -0.15);
+      this.tomGroup.add(brooch, hairTop, hairBack);
+    } else if (playerCharacter === 'jil') {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.3), mat(0x38bdf8));
+      trim.position.set(0, 0.76, 0);
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.03), mat(0xdc2626));
+      crossV.position.set(0, 0.58, 0.15);
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.03), mat(0xdc2626));
+      crossH.position.set(0, 0.58, 0.15);
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.14), mat(0x854d0e));
+      hairBack.position.set(0, 0.98, -0.16);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.24), mat(0xffffff));
+      cap.position.set(0, 1.24, 0);
+      const capCross = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), mat(0xdc2626));
+      capCross.position.set(0, 1.25, 0.13);
+      this.tomGroup.add(trim, crossV, crossH, hairBack, cap, capCross);
+    } else if (isSven) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.03), mat(0xfacc15));
+      stripe.position.set(0, 0.6, 0.15);
+      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.14, 0.43), mat(0x78350f));
+      hairTop.position.set(0, 1.22, 0);
+      const beard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.06), mat(0x92400e));
+      beard.position.set(0, 0.87, 0.19);
+      this.tomGroup.add(stripe, hairTop, beard);
+    }
+
     this.tomGroup.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         o.castShadow = !this.isSoftwareGl;
@@ -1123,12 +1348,17 @@ export class ThreeWorldRenderer {
     if (this.currentTheme !== sync.theme) {
       this.initTexturesAndMaterials(sync.theme);
     }
-    if (this.currentTheme !== sync.theme || this.currentLegoHero !== sync.legoHero) {
+    if (
+      this.currentTheme !== sync.theme ||
+      this.currentLegoHero !== sync.legoHero ||
+      this.currentCharacter !== sync.playerCharacter
+    ) {
       this.currentLegoHero = sync.legoHero;
-      this.buildFirstPersonViewModel(sync.theme, sync.legoHero);
-      this.buildThirdPersonTomModel(sync.theme, sync.legoHero);
+      this.currentCharacter = sync.playerCharacter;
+      this.buildFirstPersonViewModel(sync.theme, sync.legoHero, sync.playerCharacter);
+      this.buildThirdPersonTomModel(sync.theme, sync.legoHero, sync.playerCharacter);
     }
-    this.builtLevelSignature = `${sync.level}:${sync.buildId}:${sync.theme}:${sync.legoHero}`;
+    this.builtLevelSignature = `${sync.level}:${sync.buildId}:${sync.theme}:${sync.legoHero}:${sync.playerCharacter}`;
     this.knownRedstoneActiveIds.clear();
     sync.redstoneSystems.forEach((rs) => {
       if (rs.activated) this.knownRedstoneActiveIds.add(rs.id);
@@ -1142,6 +1372,7 @@ export class ThreeWorldRenderer {
     this.dynamicBlockMeshes.clear();
     this.diamondMeshes.clear();
     this.slimeballMeshes.clear();
+    this.swampBlockMeshes.clear();
     this.pickaxePickupMeshes.clear();
     this.letterPickupMeshes.clear();
     this.powerupMeshes.clear();
@@ -1802,37 +2033,62 @@ export class ThreeWorldRenderer {
 
     if (sync.level === 1) {
       const isLego = sync.theme === 'lego';
-      const isaGrp = new THREE.Group();
-      const dressMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: isLego ? 0.25 : 0.6 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: 0xb4833e, roughness: isLego ? 0.35 : 0.7 });
+      const rescuedIsMario = !isLego && sync.playerCharacter !== 'tom';
+      const companionGrp = new THREE.Group();
       const skinMat = new THREE.MeshStandardMaterial({
         color: isLego ? 0xfde047 : 0xfde0c2,
         roughness: isLego ? 0.28 : 0.75,
       });
-      const crownMat = new THREE.MeshStandardMaterial({
-        color: 0xfde047,
-        emissive: 0xca8a04,
-        emissiveIntensity: 0.35,
-        metalness: 0.7,
-        roughness: 0.2,
-      });
 
-      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.34), dressMat);
-      skirt.position.set(0, 0.36, 0);
-      const head = isLego
-        ? new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 14), skinMat)
-        : new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.38), skinMat);
-      head.position.set(0, 0.84, 0);
-      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, 0.42), hairMat);
-      hairBack.position.set(0.14, 0.74, 0);
-      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), hairMat);
-      hairTop.position.set(0, 1.04, 0);
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), crownMat);
-      crown.position.set(0, 1.15, 0);
+      if (rescuedIsMario) {
+        // 3D Luigi (Mario-karakter vervanging!)
+        const overallsMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.6 });
+        const greenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.65 });
+        const mustacheMat = new THREE.MeshStandardMaterial({ color: 0x291509, roughness: 0.8 });
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
 
-      isaGrp.add(skirt, head, hairBack, hairTop, crown);
-      isaGrp.position.set(CASTLE_DOOR_COL - 2.3, 2.0, 0);
-      this.decorGroup.add(isaGrp);
+        const overalls = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.3), overallsMat);
+        overalls.position.set(0, 0.2, 0);
+        const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.3), greenMat);
+        shirt.position.set(0, 0.48, 0);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.38), skinMat);
+        head.position.set(0, 0.82, 0);
+        const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.06), mustacheMat);
+        mustache.position.set(-0.2, 0.74, 0);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), greenMat);
+        cap.position.set(0, 1.04, 0);
+        const brim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.36), greenMat);
+        brim.position.set(-0.22, 0.99, 0);
+        const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, 0.12), whiteMat);
+        emblem.position.set(-0.21, 1.05, 0);
+        companionGrp.add(overalls, shirt, head, mustache, cap, brim, emblem);
+      } else {
+        const dressMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: isLego ? 0.25 : 0.6 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0xb4833e, roughness: isLego ? 0.35 : 0.7 });
+        const crownMat = new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: 0xca8a04,
+          emissiveIntensity: 0.35,
+          metalness: 0.7,
+          roughness: 0.2,
+        });
+
+        const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.34), dressMat);
+        skirt.position.set(0, 0.36, 0);
+        const head = isLego
+          ? new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 14), skinMat)
+          : new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.38), skinMat);
+        head.position.set(0, 0.84, 0);
+        const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, 0.42), hairMat);
+        hairBack.position.set(0.14, 0.74, 0);
+        const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), hairMat);
+        hairTop.position.set(0, 1.04, 0);
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), crownMat);
+        crown.position.set(0, 1.15, 0);
+        companionGrp.add(skirt, head, hairBack, hairTop, crown);
+      }
+      companionGrp.position.set(CASTLE_DOOR_COL - 2.3, 2.0, 0);
+      this.decorGroup.add(companionGrp);
     }
 
     const bGroup = new THREE.Group();
@@ -2325,28 +2581,51 @@ export class ThreeWorldRenderer {
       }
     });
 
+    sync.swampBlocks.forEach((sb) => {
+      let grp = this.swampBlockMeshes.get(sb.id);
+      if (!grp) {
+        grp = new THREE.Group();
+        const outerMat = this.materialCache.get('slimeBlock')!;
+        const outerBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), outerMat);
+        outerBox.position.set(0, 0.5, 0);
+        const coreMat = new THREE.MeshStandardMaterial({
+          color: 0x22c55e,
+          emissive: 0x16a34a,
+          emissiveIntensity: 0.75,
+          roughness: 0.25,
+        });
+        const coreBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), coreMat);
+        coreBox.position.set(0, 0.5, 0);
+        grp.add(outerBox, coreBox);
+        if (isLego) {
+          const studMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.22 });
+          for (const sx of [-0.25, 0.25]) {
+            for (const sz of [-0.25, 0.25]) {
+              const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 10), studMat);
+              stud.position.set(sx, 1.05, sz);
+              grp.add(stud);
+            }
+          }
+        }
+        this.swampBlockMeshes.set(sb.id, grp);
+        this.entitiesGroup.add(grp);
+      }
+      const squish = sb.bounceFlash > 0 ? 0.2 : Math.sin(sb.animTimer * 1.4) * 0.04;
+      grp.scale.set(1 + squish * 0.7, Math.max(0.72, 1 - squish), 1 + squish * 0.7);
+      grp.position.set(
+        (sb.x + sb.w / 2) / TILE,
+        LEVEL_ROWS - (sb.y + sb.h) / TILE,
+        sb.z / TILE,
+      );
+    });
+
     sync.pickaxeItems.forEach((pk, idx) => {
       let grp = this.pickaxePickupMeshes.get(idx);
       if (!grp) {
-        if (isLego) {
-          grp =
-            sync.legoHero === 'tom'
-              ? this.buildMagicHoeMeshGroup(1.1)
-              : this.buildMjolnirMeshGroup(1.1);
+        if (!isLego || sync.legoHero === 'tom') {
+          grp = this.buildMagicHoeMeshGroup(1.1);
         } else {
-          grp = new THREE.Group();
-          const handleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
-          const headMat = new THREE.MeshStandardMaterial({
-            color: 0x38bdf8,
-            emissive: 0x0284c7,
-            emissiveIntensity: 0.4,
-            roughness: 0.15,
-            metalness: 0.7,
-          });
-          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.65, 0.1), handleMat);
-          const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.12), headMat);
-          head.position.y = 0.26;
-          grp.add(handle, head);
+          grp = this.buildMjolnirMeshGroup(1.1);
         }
         grp.rotation.z = 0.4;
         this.pickaxePickupMeshes.set(idx, grp);
@@ -2503,7 +2782,7 @@ export class ThreeWorldRenderer {
   public syncAndRender(sync: ThreeWorldSyncState) {
     if (
       this.builtLevelSignature !==
-      `${sync.level}:${sync.buildId}:${sync.theme}:${sync.legoHero}`
+      `${sync.level}:${sync.buildId}:${sync.theme}:${sync.legoHero}:${sync.playerCharacter}`
     ) {
       this.rebuildSceneForLevel(sync);
     }
@@ -2609,6 +2888,9 @@ export class ThreeWorldRenderer {
     const t = Math.max(0, Math.min(1, sync.transitionAlpha));
     const ease = 1 - Math.pow(1 - t, 3);
 
+    const isSven = sync.theme === 'minecraft' && sync.playerCharacter === 'sven';
+    const eyeHeight = isSven ? 2.25 : 1.38;
+
     if (sync.viewMode === 'first-person') {
       this.viewModelGroup.visible = true;
       this.tomGroup.visible = false;
@@ -2616,7 +2898,7 @@ export class ThreeWorldRenderer {
       const bobY =
         p.onGround && speedSq > 0.1 ? Math.sin(this.walkBobPhase) * 0.05 : 0;
       const targetCamX = playerX + shakeX;
-      const targetCamY = playerFeetY + 1.38 + bobY + shakeY;
+      const targetCamY = playerFeetY + eyeHeight + bobY + shakeY;
       const targetCamZ = playerZ;
 
       // Cinematic side-to-first-person sweep on activation
@@ -2630,13 +2912,16 @@ export class ThreeWorldRenderer {
       this.camera.rotation.y = THREE.MathUtils.lerp(0, p.yaw, ease);
       this.camera.rotation.x = THREE.MathUtils.lerp(-0.14, 0, ease); // Horizon locked at 0!
 
-      this.viewModelPickaxe.visible = p.pickaxeUses > 0;
+      const showWeapon =
+        !isSven &&
+        (p.pickaxeUses > 0 || sync.theme === 'minecraft' || sync.legoHero === 'tom');
+      this.viewModelPickaxe.visible = showWeapon;
       const swing =
         p.swingTimer > 0 ? Math.sin(((14 - p.swingTimer) / 14) * Math.PI) : 0;
       this.viewModelHand.position.set(
         Math.cos(this.walkBobPhase * 0.5) * 0.018,
         Math.abs(Math.sin(this.walkBobPhase * 0.5)) * -0.025 + swing * 0.08,
-        -swing * 0.22,
+        -swing * (isSven ? 0.34 : 0.22),
       );
       this.viewModelHand.rotation.set(
         0.35 - swing * 1.1,
@@ -2644,13 +2929,15 @@ export class ThreeWorldRenderer {
         0.15 + swing * 0.4,
       );
     } else {
-      // LEVEL 2: THIRD-PERSON 3D VIEW (Animated 3D Tom + Smooth Chase Camera)
+      // LEVEL 2: THIRD-PERSON 3D VIEW (Animated 3D Character + Smooth Chase Camera)
       this.viewModelGroup.visible = false;
       this.tomGroup.visible = true;
 
       this.tomGroup.position.set(playerX, playerFeetY, playerZ);
       this.tomGroup.rotation.y = Math.PI / 2; // Facing down the Nether bridge (+X)
-      this.tomPickaxeGroup.visible = p.pickaxeUses > 0;
+      this.tomPickaxeGroup.visible =
+        !isSven &&
+        (p.pickaxeUses > 0 || sync.theme === 'minecraft' || sync.legoHero === 'tom');
       const torsoMat = this.tomTorsoMesh.material as THREE.MeshStandardMaterial;
       torsoMat.color.setHex(this.tomTorsoBaseColor);
       torsoMat.emissive.setHex(p.poweredUp ? 0xfacc15 : 0x000000);
@@ -2664,13 +2951,15 @@ export class ThreeWorldRenderer {
         p.swingTimer > 0 ? Math.sin(((14 - p.swingTimer) / 14) * Math.PI) * 1.1 : 0;
       this.tomRightArm.rotation.x = walkSwing * 0.85 - pickSwing;
 
-      // Chase camera positioned behind & slightly above Tom
+      // Chase camera positioned behind & slightly above hero
+      const camBack = isSven ? 6.2 : 4.8;
+      const camUp = isSven ? 3.85 : 2.85;
       _camTargetPos.set(
-        playerX - 4.8 * ease - (1 - ease) * 1.5 + shakeX,
-        playerFeetY + 2.85 + (1 - ease) * 1.0 + shakeY,
+        playerX - camBack * ease - (1 - ease) * 1.5 + shakeX,
+        playerFeetY + camUp + (1 - ease) * 1.0 + shakeY,
         playerZ * 0.55 + (1 - ease) * 7.0,
       );
-      _camLookAt.set(playerX + 4.5, playerFeetY + 1.25, playerZ * 0.3);
+      _camLookAt.set(playerX + 4.5, playerFeetY + (isSven ? 2.1 : 1.25), playerZ * 0.3);
       this.camera.position.copy(_camTargetPos);
       this.camera.lookAt(_camLookAt);
     }

@@ -33,6 +33,7 @@ import {
   MinecraftChicken,
   ParticleEntity,
   PickaxeItem,
+  PlayableCharacterId,
   PlayerState,
   PoisonMushroom,
   PowerupItem,
@@ -41,9 +42,82 @@ import {
   SLIME_BOOST_MAX,
   SecretPipeSystem,
   SlimeballItem,
+  SwampBlockEntity,
   TILE,
   ThreeDButton,
 } from '../game/types';
+
+const CHARACTER_OPTIONS: Array<{
+  id: PlayableCharacterId;
+  name: string;
+  shortName: string;
+  role: string;
+  weaponLabel: string;
+  weaponEmoji: string;
+  accent: string;
+  swatch: string;
+}> = [
+  {
+    id: 'tom',
+    name: 'Tom',
+    shortName: 'TOM',
+    role: 'Magische Schoffel',
+    weaponLabel: 'SCHOFFEL',
+    weaponEmoji: '✨',
+    accent: 'border-[#15803d] bg-[#dcfce7]',
+    swatch: '#6f2939',
+  },
+  {
+    id: 'isa',
+    name: 'Isa',
+    shortName: 'ISA',
+    role: 'Prinses · Bloemenstaf',
+    weaponLabel: 'BLOEMENSTAF',
+    weaponEmoji: '🌸',
+    accent: 'border-[#db2777] bg-[#fce7f3]',
+    swatch: '#f472b6',
+  },
+  {
+    id: 'jet',
+    name: 'Jet',
+    shortName: 'JET',
+    role: 'Advocaat · Wetboek',
+    weaponLabel: 'WETBOEK',
+    weaponEmoji: '📖',
+    accent: 'border-[#111827] bg-[#e5e7eb]',
+    swatch: '#1f2937',
+  },
+  {
+    id: 'sylvia',
+    name: 'Sylvia',
+    shortName: 'SYLVIA',
+    role: 'Avonturier · Sterstaf',
+    weaponLabel: 'STERSTAF',
+    weaponEmoji: '⭐',
+    accent: 'border-[#0f766e] bg-[#ccfbf1]',
+    swatch: '#14b8a6',
+  },
+  {
+    id: 'jil',
+    name: 'Jil',
+    shortName: 'JIL',
+    role: 'Verpleegster',
+    weaponLabel: 'ZORGSTAF',
+    weaponEmoji: '🩺',
+    accent: 'border-[#0284c7] bg-[#e0f2fe]',
+    swatch: '#ef4444',
+  },
+  {
+    id: 'sven',
+    name: 'Sven',
+    shortName: 'SVEN',
+    role: '2× Groot · Vuisten',
+    weaponLabel: 'VUISTEN 2×',
+    weaponEmoji: '👊',
+    accent: 'border-[#ea580c] bg-[#ffedd5]',
+    swatch: '#f97316',
+  },
+];
 
 const LEGO_HERO_OPTIONS: Array<{
   id: LegoHeroId;
@@ -126,6 +200,7 @@ export const GameView: React.FC = () => {
     state: GAME_STATE.START,
     theme: 'minecraft',
     legoHero: 'iron_man',
+    playerCharacter: 'tom',
     level: 1,
     score: 0,
     diamonds: 0,
@@ -199,6 +274,7 @@ export const GameView: React.FC = () => {
     goToMenu: () => void;
     setTheme: (theme: GameTheme) => void;
     setLegoHero: (hero: LegoHeroId) => void;
+    setPlayerCharacter: (character: PlayableCharacterId) => void;
     retryLevel: () => void;
     nextLevel: () => void;
     toggleMute: () => void;
@@ -236,6 +312,7 @@ export const GameView: React.FC = () => {
     let state: GAME_STATE = GAME_STATE.START;
     let theme: GameTheme = 'minecraft';
     let legoHero: LegoHeroId = 'iron_man';
+    let playerCharacter: PlayableCharacterId = 'tom';
     sfx.setGameStateGetter(() => state);
 
     let currentLevel = 1;
@@ -267,6 +344,7 @@ export const GameView: React.FC = () => {
     };
     let diamonds: DiamondItem[] = [];
     let slimeballs: SlimeballItem[] = [];
+    let swampBlocks: SwampBlockEntity[] = [];
     let pickaxeItems: PickaxeItem[] = [];
     let enemies: EnemyEntity[] = [];
     let chickens: MinecraftChicken[] = [];
@@ -374,6 +452,25 @@ export const GameView: React.FC = () => {
     const getViewMode3D = (): 'first-person' | 'third-person' =>
       currentLevel === 2 ? 'third-person' : 'first-person';
 
+    const isSvenMode = () =>
+      theme === 'minecraft' && playerCharacter === 'sven';
+
+    const isMarioEnding = () =>
+      theme === 'minecraft' && playerCharacter !== 'tom';
+
+    const activeHeroName = () => {
+      if (theme === 'lego') {
+        return (
+          LEGO_HERO_OPTIONS.find((h) => h.id === legoHero)?.name ?? 'Tom'
+        );
+      }
+      return (
+        CHARACTER_OPTIONS.find((c) => c.id === playerCharacter)?.name ?? 'Tom'
+      );
+    };
+
+    const activeHeroNameUpper = () => activeHeroName().toUpperCase();
+
     const syncHud = () => {
       const btnNearby = Boolean(
         threeDButton &&
@@ -383,6 +480,7 @@ export const GameView: React.FC = () => {
         state,
         theme,
         legoHero,
+        playerCharacter,
         level: currentLevel,
         score,
         diamonds: diamondCount,
@@ -433,6 +531,7 @@ export const GameView: React.FC = () => {
       letterBlockMap = built.letterBlockMap;
       diamonds = built.diamonds;
       slimeballs = built.slimeballs;
+      swampBlocks = built.swampBlocks;
       pickaxeItems = built.pickaxeItems;
       enemies = built.enemies;
       chickens = built.chickens;
@@ -509,7 +608,9 @@ export const GameView: React.FC = () => {
           cinemaBars: 0,
           cutscenePhase: 'none',
           cutsceneTimer: 0,
-          speechText: 'TOM! HELP ME!!',
+          speechText: isMarioEnding()
+            ? 'MAMMA MIA! HELP ME!!'
+            : `${activeHeroNameUpper()}! HELP ME!!`,
           tomSpeechText: null,
         };
       }
@@ -630,10 +731,12 @@ export const GameView: React.FC = () => {
         lives = 3;
         player.poweredUp = false;
       }
+      const isSven = isSvenMode();
       player.pickaxeUses = 0;
       player.swingTimer = 0;
       player.slimeBoostTimer = 0;
-      player.h = 30;
+      player.w = isSven ? 48 : 24;
+      player.h = isSven ? 60 : 30;
       buildLevel(levelNum);
       resetPlayerToSpawn();
       player.invulnTimer = 0;
@@ -893,6 +996,65 @@ export const GameView: React.FC = () => {
       }
     };
 
+    const hasTomMagicHoe = () => theme === 'minecraft' || legoHero === 'tom';
+
+    const SVEN_BREAKABLE_TILES = new Set([3, 4, 5, 6, 7, 11, 13, 14, 16, 17]);
+
+    const breakTileBySven = (col: number, row: number): boolean => {
+      if (row < 0 || row >= 13 || col < 0 || col >= LEVEL_COLS) return false;
+      const t = grid[row][col];
+      if (!SVEN_BREAKABLE_TILES.has(t)) return false;
+      if (t === 16) {
+        triggerMegaSuperTnt(col, row);
+        return true;
+      }
+      if (t === 5 || t === 6 || t === 11 || t === 13) {
+        handleBlockHit(col, row);
+        grid[row][col] = 0;
+      } else {
+        grid[row][col] = 0;
+        score += t === 14 ? 75 : 50;
+      }
+      spawnParticles(col * TILE + 16, row * TILE + 16, '#fb923c', 10, player.z);
+      spawnParticles(col * TILE + 16, row * TILE + 16, '#fde047', 6, player.z);
+      return true;
+    };
+
+    const smashEnemyWithWeapon = (en: EnemyEntity) => {
+      en.alive = false;
+      score += 150;
+      if (en.type === 'creeper') {
+        en.squishedTimer = 22;
+        sfx.creeperExplosion();
+        screenShake = Math.max(screenShake, 10);
+        spawnParticles(en.x + 14, en.y + 14, '#f97316', 14, en.z);
+        spawnParticles(en.x + 14, en.y + 14, '#fde047', 12, en.z);
+        spawnParticles(en.x + 14, en.y + 14, '#22c55e', 14, en.z);
+        addFloatingText(en.x + 14, en.y - 12, '💥 BOEM! +150', '#fde047');
+      } else {
+        en.squishedTimer = 25;
+        sfx.stompEnemy();
+        spawnParticles(en.x + 14, en.y + 14, '#4ade80', 14, en.z);
+        addFloatingText(
+          en.x + 14,
+          en.y - 12,
+          isSvenMode() ? '👊 BOEM! +150' : '✨ STUK! +150',
+          isSvenMode() ? '#fb923c' : '#86efac',
+        );
+        slimeballs.push({
+          x: en.x + 4,
+          y: en.y,
+          w: 20,
+          h: 20,
+          vx: (Math.random() > 0.5 ? 1 : -1) * 1.4,
+          vy: -5.5,
+          collected: false,
+          bobOffset: 0,
+        });
+      }
+      syncHud();
+    };
+
     const usePickaxeOrInteract = () => {
       if (state !== GAME_STATE.PLAYING) return;
       if (
@@ -904,10 +1066,35 @@ export const GameView: React.FC = () => {
         shootHeroFireball();
         return;
       }
+      const isSven = isSvenMode();
+      const tomHoe = hasTomMagicHoe();
+      const canUseWeapon = tomHoe || player.pickaxeUses > 0;
       player.swingTimer = 14;
 
+      if (tomHoe) {
+        const sparkX =
+          player.x + player.w / 2 + player.facing * (isSven ? 34 : 20);
+        const sparkColor = isSven
+          ? '#fb923c'
+          : theme === 'minecraft' && playerCharacter === 'isa'
+            ? '#f472b6'
+            : theme === 'minecraft' && playerCharacter === 'jet'
+              ? '#facc15'
+              : theme === 'minecraft' && playerCharacter === 'sylvia'
+                ? '#38bdf8'
+                : theme === 'minecraft' && playerCharacter === 'jil'
+                  ? '#ef4444'
+                  : '#4ade80';
+        spawnParticles(
+          sparkX,
+          player.y + player.h * 0.45,
+          sparkColor,
+          isSven ? 8 : 5,
+          player.z,
+        );
+      }
+
       if (is3DMode) {
-        // Check nearby destructible poison mushrooms in front of Tom (works in both 1st & 3rd person)
         const px = (player.x + player.w / 2) / TILE;
         const pz = player.z / TILE;
         const pyFeet = (player.y + player.h) / TILE;
@@ -915,6 +1102,45 @@ export const GameView: React.FC = () => {
         const fwdX = viewMode === 'third-person' ? 1 : -Math.sin(player.yaw);
         const fwdZ = viewMode === 'third-person' ? 0 : -Math.cos(player.yaw);
 
+        // 1. Check nearby monsters in 3D mode
+        let targetEnemy: EnemyEntity | null = null;
+        let bestEnemyDist = Infinity;
+        for (const en of enemies) {
+          if (!en.alive) continue;
+          const dx = (en.x + en.w / 2) / TILE - px;
+          const dz = en.z / TILE - pz;
+          const dist = Math.hypot(dx, dz);
+          const dot = dx * fwdX + dz * fwdZ;
+          if (
+            dist <= (isSven ? 3.2 : 2.65) &&
+            (dot >= -0.35 || dist <= (isSven ? 1.8 : 1.35)) &&
+            Math.abs(pyFeet - (en.y + en.h) / TILE) <= (isSven ? 2.4 : 1.75) &&
+            dist < bestEnemyDist
+          ) {
+            bestEnemyDist = dist;
+            targetEnemy = en;
+          }
+        }
+        if (targetEnemy) {
+          if (canUseWeapon) {
+            smashEnemyWithWeapon(targetEnemy);
+            if (!tomHoe && player.pickaxeUses > 0) {
+              player.pickaxeUses--;
+              syncHud();
+            }
+          } else {
+            sfx.pickaxeSwing();
+            addFloatingText(
+              player.x + player.w / 2,
+              player.y - 12,
+              'ZOEK DE HAMER VAN THOR 🔨!',
+              '#38bdf8',
+            );
+          }
+          return;
+        }
+
+        // 2. Check nearby destructible poison mushrooms in front of hero
         let targetMushroom: PoisonMushroom | null = null;
         let bestDist = Infinity;
         for (const m of poisonMushrooms) {
@@ -924,9 +1150,9 @@ export const GameView: React.FC = () => {
           const dist = Math.hypot(dx, dz);
           const dot = dx * fwdX + dz * fwdZ;
           if (
-            dist <= 2.45 &&
-            (dot >= -0.35 || dist <= 1.25) &&
-            Math.abs(pyFeet - (m.row + 1)) <= 1.6 &&
+            dist <= (isSven ? 3.0 : 2.45) &&
+            (dot >= -0.35 || dist <= (isSven ? 1.65 : 1.25)) &&
+            Math.abs(pyFeet - (m.row + 1)) <= (isSven ? 2.2 : 1.6) &&
             dist < bestDist
           ) {
             bestDist = dist;
@@ -935,27 +1161,29 @@ export const GameView: React.FC = () => {
         }
 
         if (targetMushroom) {
-          if (player.pickaxeUses > 0) {
+          if (canUseWeapon) {
+            if (isSven) targetMushroom.hits = Math.max(targetMushroom.hits, 2);
             hitPoisonMushroom(targetMushroom);
-            player.pickaxeUses--;
+            if (!tomHoe && player.pickaxeUses > 0) {
+              player.pickaxeUses--;
+            }
             syncHud();
           } else {
             sfx.pickaxeSwing();
             addFloatingText(
-              player.x + 12,
+              player.x + player.w / 2,
               player.y - 12,
-              theme === 'lego'
-                ? 'ZOEK DE HAMER VAN THOR 🔨!'
-                : 'ZOEK EEN PICKAXE ⛏️!',
+              'ZOEK DE HAMER VAN THOR 🔨!',
               '#38bdf8',
             );
           }
           return;
         }
 
-        // First-Person Ray Step from Eye in look direction!
+        // 3. First-Person / Third-Person Ray Step from Eye in look direction!
         const eyeX = (player.x + player.w / 2) / TILE;
-        const eyeY = LEVEL_ROWS - (player.y + player.h) / TILE + 1.38;
+        const eyeY =
+          LEVEL_ROWS - (player.y + player.h) / TILE + (isSven ? 2.25 : 1.38);
         const eyeZ = player.z / TILE;
 
         const cosPitch = Math.cos(player.pitch);
@@ -965,8 +1193,9 @@ export const GameView: React.FC = () => {
 
         let minedAny = false;
         let hitInteractive = false;
+        const maxStep = isSven ? 3.5 : 2.9;
 
-        for (let step = 0.4; step <= 2.9; step += 0.2) {
+        for (let step = 0.4; step <= maxStep; step += 0.2) {
           const rx = eyeX + dirX * step;
           const ry = eyeY + dirY * step;
           const rz = eyeZ + dirZ * step;
@@ -991,20 +1220,32 @@ export const GameView: React.FC = () => {
           const tile = grid[row][col];
           if (!tile) continue;
 
-          if (tile === 14) {
-            if (player.pickaxeUses > 0) {
+          if (isSven && row < 13 && SVEN_BREAKABLE_TILES.has(tile)) {
+            minedAny = breakTileBySven(col, row);
+            screenShake = Math.max(screenShake, 6);
+            break;
+          } else if (tile === 14 || (tile === 4 && row < 13 && tomHoe)) {
+            if (canUseWeapon) {
               grid[row][col] = 0;
               minedAny = true;
-              score += 75;
-              spawnParticles(col * TILE + 16, row * TILE + 16, '#52525b', 12);
-              spawnParticles(col * TILE + 16, row * TILE + 16, '#38bdf8', 8);
+              score += tile === 14 ? 75 : 50;
+              spawnParticles(
+                col * TILE + 16,
+                row * TILE + 16,
+                tile === 14 ? '#52525b' : '#b8945f',
+                12,
+              );
+              spawnParticles(
+                col * TILE + 16,
+                row * TILE + 16,
+                tomHoe ? '#4ade80' : '#38bdf8',
+                8,
+              );
             } else {
               addFloatingText(
                 player.x + 12,
                 player.y - 12,
-                theme === 'lego'
-                  ? 'ZOEK DE HAMER VAN THOR 🔨!'
-                  : 'ZOEK EEN PICKAXE ⛏️!',
+                'ZOEK DE HAMER VAN THOR 🔨!',
                 '#38bdf8',
               );
             }
@@ -1024,8 +1265,9 @@ export const GameView: React.FC = () => {
         }
 
         if (minedAny) {
-          if (player.pickaxeUses > 0) player.pickaxeUses--;
-          sfx.pickaxeMine();
+          if (!tomHoe && player.pickaxeUses > 0) player.pickaxeUses--;
+          if (isSven) sfx.breakBlock();
+          else sfx.pickaxeMine();
           syncHud();
         } else if (!hitInteractive) {
           sfx.pickaxeSwing();
@@ -1033,30 +1275,106 @@ export const GameView: React.FC = () => {
         return;
       }
 
-      // 2D Mode Pickaxe / Mjolnir logic
-      if (player.pickaxeUses <= 0) {
+      // 2D Mode Weapon / Fist logic
+      if (!canUseWeapon) {
         addFloatingText(
           player.x + 12,
           player.y - 12,
-          theme === 'lego'
-            ? 'ZOEK DE HAMER VAN THOR 🔨!'
-            : 'ZOEK EEN PICKAXE ⛏️!',
+          'ZOEK DE HAMER VAN THOR 🔨!',
           '#38bdf8',
         );
         return;
       }
 
-      // Check champignons in 2D mode (lane === 0)
       const pCenterX = player.x + player.w / 2;
+      const pCenterY = player.y + player.h / 2;
       const pFeetY = player.y + player.h;
+
+      // 1. Smash monsters (Creepers/Green Goblin, Slimes/Doc Ock) in front of hero!
+      let hitEnemy2D: EnemyEntity | null = null;
+      let bestEnemyDist2D = Infinity;
+      const enemyMaxReach = isSven ? 86 : 66;
+      const enemyMinBack = isSven ? -24 : -16;
+      for (const en of enemies) {
+        if (!en.alive) continue;
+        const ex = en.x + en.w / 2;
+        const ey = en.y + en.h / 2;
+        const dx = ex - pCenterX;
+        const inFront =
+          player.facing === 1
+            ? dx >= enemyMinBack && dx <= enemyMaxReach
+            : dx <= -enemyMinBack && dx >= -enemyMaxReach;
+        if (inFront && Math.abs(ey - pCenterY) <= (isSven ? 58 : 44)) {
+          if (Math.abs(dx) < bestEnemyDist2D) {
+            bestEnemyDist2D = Math.abs(dx);
+            hitEnemy2D = en;
+          }
+        }
+      }
+      if (hitEnemy2D) {
+        smashEnemyWithWeapon(hitEnemy2D);
+        if (!tomHoe && player.pickaxeUses > 0) {
+          player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
+          syncHud();
+        }
+        return;
+      }
+
+      // 2. Hit Level 2 mid-boss (Ghast / Mysterio) if within melee reach!
+      if (ghastBoss && ghastBoss.alive) {
+        const gx = ghastBoss.x + ghastBoss.w / 2;
+        const gy = ghastBoss.y + ghastBoss.h / 2;
+        const dx = gx - pCenterX;
+        const bossReach = isSven ? 94 : 76;
+        const inFront =
+          player.facing === 1
+            ? dx >= -22 && dx <= bossReach
+            : dx <= 22 && dx >= -bossReach;
+        if (inFront && Math.abs(gy - pCenterY) <= (isSven ? 78 : 68)) {
+          ghastBoss.hp = Math.max(0, ghastBoss.hp - (isSven ? 2 : 1));
+          spawnParticles(
+            gx,
+            gy,
+            isSven ? '#fb923c' : tomHoe ? '#4ade80' : '#f97316',
+            18,
+          );
+          if (ghastBoss.hp <= 0) {
+            ghastBoss.alive = false;
+            score += 600;
+            sfx.megaExplosion();
+            screenShake = 16;
+            addFloatingText(
+              gx,
+              ghastBoss.y - 12,
+              theme === 'lego'
+                ? '🔮 MYSTERIO VERSLAGEN! +600'
+                : '👻 GHAST VERSLAGEN! +600',
+              '#fde047',
+            );
+          } else {
+            sfx.bossHit();
+            addFloatingText(gx, ghastBoss.y - 12, 'RAAK! NOG 1x SLAAN!', '#4ade80');
+          }
+          if (!tomHoe && player.pickaxeUses > 0) {
+            player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
+          }
+          syncHud();
+          return;
+        }
+      }
+
+      // 3. Check champignons in 2D mode (lane === 0)
       let hitMushroom2D: PoisonMushroom | null = null;
       let bestDist2D = Infinity;
+      const mushReach = isSven ? 80 : 62;
       for (const m of poisonMushrooms) {
         if (m.destroyed || m.lane !== 0) continue;
         const dx = m.col * TILE + 16 - pCenterX;
         const inFront =
-          player.facing === 1 ? dx >= -10 && dx <= 58 : dx <= 10 && dx >= -58;
-        if (inFront && Math.abs(pFeetY - (m.row + 1) * TILE) <= 38) {
+          player.facing === 1
+            ? dx >= -18 && dx <= mushReach
+            : dx <= 18 && dx >= -mushReach;
+        if (inFront && Math.abs(pFeetY - (m.row + 1) * TILE) <= (isSven ? 54 : 38)) {
           if (Math.abs(dx) < bestDist2D) {
             bestDist2D = Math.abs(dx);
             hitMushroom2D = m;
@@ -1064,31 +1382,84 @@ export const GameView: React.FC = () => {
         }
       }
       if (hitMushroom2D) {
+        if (isSven) hitMushroom2D.hits = Math.max(hitMushroom2D.hits, 2);
         hitPoisonMushroom(hitMushroom2D);
-        player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
+        if (!tomHoe && player.pickaxeUses > 0) {
+          player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
+        }
         syncHud();
         return;
       }
 
-      const reachX =
-        player.facing === 1 ? player.x + player.w + 16 : player.x - 16;
-      const targetCol = Math.floor(reachX / TILE);
+      // 4. Playful nudge if hitting a free-moving SwampBlock (keeps moving freely!)
+      for (const sb of swampBlocks) {
+        const dx = sb.x + sb.w / 2 - pCenterX;
+        const sbReach = isSven ? 74 : 58;
+        const inFront =
+          player.facing === 1
+            ? dx >= -16 && dx <= sbReach
+            : dx <= 16 && dx >= -sbReach;
+        if (inFront && Math.abs(sb.y + sb.h / 2 - pCenterY) <= (isSven ? 54 : 40)) {
+          sb.vy = isSven ? -8.5 : -6.2;
+          sb.vx = player.facing * (isSven ? 4.2 : 2.5);
+          sb.bounceFlash = 10;
+          sfx.slimeBounce();
+          spawnParticles(sb.x + sb.w / 2, sb.y + sb.h / 2, '#4ade80', 10, sb.z);
+          return;
+        }
+      }
+
+      // 5. Break blocks in front of hero (Sven smashes ALL breakable blocks with his fists!)
+      const candidateCols = Array.from(
+        new Set(
+          isSven
+            ? [
+                Math.floor((pCenterX + player.facing * 26) / TILE),
+                Math.floor((pCenterX + player.facing * 42) / TILE),
+                Math.floor((pCenterX + player.facing * 56) / TILE),
+              ]
+            : [
+                Math.floor((pCenterX + player.facing * 26) / TILE),
+                Math.floor((pCenterX + player.facing * 42) / TILE),
+              ],
+        ),
+      );
       const topRow = Math.floor((player.y + 2) / TILE);
       const midRow = Math.floor((player.y + player.h / 2) / TILE);
       const botRow = Math.floor((player.y + player.h - 2) / TILE);
+      const upperMidRow = Math.floor((player.y + player.h * 0.28) / TILE);
+      const lowerMidRow = Math.floor((player.y + player.h * 0.72) / TILE);
+      const rowsToCheck = Array.from(
+        new Set([midRow, upperMidRow, lowerMidRow, topRow, botRow]),
+      );
 
       let minedAny = false;
-      for (const r of [midRow, topRow, botRow]) {
-        if (
-          r >= 0 &&
-          r < LEVEL_ROWS &&
-          targetCol >= 0 &&
-          targetCol < LEVEL_COLS
-        ) {
+      let hitInteractive2D = false;
+      for (const targetCol of candidateCols) {
+        if (targetCol < 0 || targetCol >= LEVEL_COLS) continue;
+        let touchedCol = false;
+        for (const r of rowsToCheck) {
+          if (r < 0 || r >= LEVEL_ROWS) continue;
           const tile = grid[r][targetCol];
-          if (tile === 14) {
+          if (!tile) continue;
+
+          if (isSven && r < 13 && SVEN_BREAKABLE_TILES.has(tile)) {
+            if (breakTileBySven(targetCol, r)) {
+              minedAny = true;
+              touchedCol = true;
+              screenShake = Math.max(screenShake, 7);
+              addFloatingText(
+                targetCol * TILE + 16,
+                r * TILE - 8,
+                '👊 KRAAK!',
+                '#fb923c',
+              );
+              if (tile === 16) break;
+            }
+          } else if (tile === 14) {
             grid[r][targetCol] = 0;
             minedAny = true;
+            touchedCol = true;
             score += 75;
             spawnParticles(
               targetCol * TILE + 16,
@@ -1096,25 +1467,63 @@ export const GameView: React.FC = () => {
               '#52525b',
               12,
             );
-            spawnParticles(targetCol * TILE + 16, r * TILE + 16, '#38bdf8', 8);
+            spawnParticles(
+              targetCol * TILE + 16,
+              r * TILE + 16,
+              tomHoe ? '#4ade80' : '#38bdf8',
+              8,
+            );
             addFloatingText(
               targetCol * TILE + 16,
               r * TILE - 8,
               'GEHAKT! +75',
-              '#38bdf8',
+              tomHoe ? '#4ade80' : '#38bdf8',
             );
           } else if (tile === 16) {
             minedAny = true;
+            touchedCol = true;
             triggerMegaSuperTnt(targetCol, r);
+          } else if (tile === 4 && r < 13) {
+            grid[r][targetCol] = 0;
+            minedAny = true;
+            touchedCol = true;
+            score += 50;
+            spawnParticles(
+              targetCol * TILE + 16,
+              r * TILE + 16,
+              '#b8945f',
+              12,
+            );
+            spawnParticles(
+              targetCol * TILE + 16,
+              r * TILE + 16,
+              tomHoe ? '#4ade80' : '#fde047',
+              6,
+            );
+            addFloatingText(
+              targetCol * TILE + 16,
+              r * TILE - 8,
+              'STUK! +50',
+              tomHoe ? '#4ade80' : '#fde047',
+            );
+          } else if (tile === 13 || tile === 5 || tile === 6 || tile === 11) {
+            handleBlockHit(targetCol, r);
+            hitInteractive2D = true;
+            touchedCol = true;
+            break;
           }
         }
+        if (touchedCol && !isSven) break;
       }
 
       if (minedAny) {
-        player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
-        sfx.pickaxeMine();
+        if (!tomHoe && player.pickaxeUses > 0) {
+          player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
+        }
+        if (isSven) sfx.breakBlock();
+        else sfx.pickaxeMine();
         syncHud();
-      } else {
+      } else if (!hitInteractive2D) {
         sfx.pickaxeSwing();
       }
     };
@@ -1162,7 +1571,9 @@ export const GameView: React.FC = () => {
       if (currentLevel === 1 && isaCutscene) {
         isaCutscene.phase = 'slide';
         isaCutscene.timer = 0;
-        isaCutscene.speechText = 'JAAA TOM! ♥';
+        isaCutscene.speechText = isMarioEnding()
+          ? `WAHOO ${activeHeroNameUpper()}! ★`
+          : `JAAA ${activeHeroNameUpper()}! ♥`;
       }
       if (document.pointerLockElement) document.exitPointerLock?.();
       syncHud();
@@ -1252,7 +1663,9 @@ export const GameView: React.FC = () => {
         finalBattle.defeated = true;
         finalBattle.cutscenePhase = 'boss_explode';
         finalBattle.cutsceneTimer = 0;
-        finalBattle.speechText = 'JAAA TOM!!';
+        finalBattle.speechText = isMarioEnding()
+          ? `WAHOO ${activeHeroNameUpper()}!!`
+          : `JAAA ${activeHeroNameUpper()}!!`;
         fireballs = [];
         score += 1500;
         sfx.megaExplosion();
@@ -1347,14 +1760,19 @@ export const GameView: React.FC = () => {
                 '#fde047',
                 20,
               );
-              finalBattle.speechText = 'DE KOOI IS STUK! ♥';
+              finalBattle.speechText = isMarioEnding()
+                ? 'DE KOOI IS STUK! ★'
+                : 'DE KOOI IS STUK! ♥';
             }
             if (finalBattle.cutsceneTimer >= 82) {
               finalBattle.cutscenePhase = 'rescue';
               finalBattle.cutsceneTimer = 0;
-              finalBattle.speechText =
-                'MIJN HELD TOM! JE HEBT ME BEVRIJD! ♥';
-              finalBattle.tomSpeechText = 'IK KOM ERAAN, ISA!';
+              finalBattle.speechText = isMarioEnding()
+                ? 'MIJN HELD! MAMMA MIA, DANKJEWEL! ★'
+                : `MIJN HELD ${activeHeroNameUpper()}! JE HEBT ME BEVRIJD! ♥`;
+              finalBattle.tomSpeechText = isMarioEnding()
+                ? 'IK KOM ERAAN, LUIGI!'
+                : 'IK KOM ERAAN, ISA!';
               player.facing = 1;
               sfx.heroicRomanticFinale();
             }
@@ -1367,7 +1785,7 @@ export const GameView: React.FC = () => {
               1,
               finalBattle.sunsetAlpha + 0.014,
             );
-            const stopX = finalBattle.isaX - 20;
+            const stopX = finalBattle.isaX - Math.max(20, player.w - 4);
             if (player.x < stopX) {
               player.walkFrame += 0.18;
               player.x = Math.min(stopX, player.x + 2.0);
@@ -1378,15 +1796,19 @@ export const GameView: React.FC = () => {
               addFloatingText(
                 finalBattle.isaX + 6,
                 finalBattle.isaY - 12,
-                '♥',
-                '#f472b6',
+                isMarioEnding() ? '★' : '♥',
+                isMarioEnding() ? '#fde047' : '#f472b6',
               );
             }
             if (finalBattle.cutsceneTimer >= 120 && player.x >= stopX - 1) {
               finalBattle.cutscenePhase = 'embrace';
               finalBattle.cutsceneTimer = 0;
-              finalBattle.speechText = 'MIJN HELD! IK HOU VAN JOU! ♥';
-              finalBattle.tomSpeechText = 'VOOR JOU ALLES, ISA! ♥';
+              finalBattle.speechText = isMarioEnding()
+                ? 'WAHOO! JIJ BENT DE BESTE! ★'
+                : 'MIJN HELD! IK HOU VAN JOU! ♥';
+              finalBattle.tomSpeechText = isMarioEnding()
+                ? 'SAMEN STERK, LUIGI! ★'
+                : 'VOOR JOU ALLES, ISA! ♥';
               player.facing = 1;
               player.walkFrame = 0;
               spawnParticles(
@@ -1459,7 +1881,9 @@ export const GameView: React.FC = () => {
           if (currentLevel === 1 && isaCutscene) {
             isaCutscene.phase = 'reunion';
             isaCutscene.timer = 0;
-            isaCutscene.speechText = 'Hoera Tom! Je hebt het gehaald! ♥';
+            isaCutscene.speechText = isMarioEnding()
+              ? `Wahoo ${activeHeroName()}! Je hebt het gehaald! ★`
+              : `Hoera ${activeHeroName()}! Je hebt het gehaald! ♥`;
           } else {
             addFloatingText(
               player.x + 20,
@@ -1489,7 +1913,7 @@ export const GameView: React.FC = () => {
           });
 
           if (isaCutscene.phase === 'reunion') {
-            const stopX = isaCutscene.isaX - 30;
+            const stopX = isaCutscene.isaX - (player.w + 6);
             if (player.x < stopX) {
               player.walkFrame += 0.16;
               player.x = Math.min(stopX, player.x + 1.6);
@@ -1500,8 +1924,8 @@ export const GameView: React.FC = () => {
               addFloatingText(
                 isaCutscene.isaX + 12,
                 isaCutscene.isaY - 10,
-                '♥',
-                '#f472b6',
+                isMarioEnding() ? '★' : '♥',
+                isMarioEnding() ? '#fde047' : '#f472b6',
               );
             }
             if (isaCutscene.timer >= 145) {
@@ -1510,7 +1934,9 @@ export const GameView: React.FC = () => {
               isaCutscene.ghastVisible = true;
               isaCutscene.ghastX = (CASTLE_DOOR_COL + 8.5) * TILE;
               isaCutscene.ghastY = -56;
-              isaCutscene.speechText = 'HE?! WAT IS DAT?!';
+              isaCutscene.speechText = isMarioEnding()
+                ? 'MAMMA MIA! WAT IS DAT?!'
+                : 'HE?! WAT IS DAT?!';
               screenShake = 12;
               sfx.ghastDramaticEntrance();
             }
@@ -1531,14 +1957,14 @@ export const GameView: React.FC = () => {
               addFloatingText(
                 player.x - 10,
                 player.y - 24,
-                '❗ ISA!!',
+                isMarioEnding() ? '❗ LUIGI!!' : '❗ ISA!!',
                 '#ef4444',
               );
             }
             if (isaCutscene.timer >= 135) {
               isaCutscene.phase = 'abduct';
               isaCutscene.timer = 0;
-              isaCutscene.speechText = 'RED ME IN LEVEL 2, TOM!!';
+              isaCutscene.speechText = `RED ME IN LEVEL 2, ${activeHeroNameUpper()}!!`;
               sfx.ghastAbduct();
             }
           } else if (isaCutscene.phase === 'abduct') {
@@ -2111,21 +2537,18 @@ export const GameView: React.FC = () => {
           if (isSolidTile(rightCol, r)) {
             if (grid[r][rightCol] === 14 && flagGoal.warningTimer <= 0) {
               flagGoal.warningTimer = 110;
+              const tomHoe = hasTomMagicHoe();
               addFloatingText(
                 rightCol * TILE,
                 player.y - 16,
-                player.pickaxeUses > 0
-                  ? theme === 'lego'
-                    ? legoHero === 'tom'
-                      ? 'DRUK OP [E] / [SLA] ✨!'
-                      : 'DRUK OP [E] / [SLA] 🔨!'
-                    : 'DRUK OP [E] / [HAK] ⛏️!'
-                  : theme === 'lego'
-                    ? legoHero === 'tom'
-                      ? 'MAGISCHE SCHOFFEL NODIG ✨!'
-                      : 'HAMER VAN THOR NODIG 🔨!'
-                    : 'PICKAXE NODIG ⛏️!',
-                theme === 'lego' && legoHero === 'tom' ? '#4ade80' : '#38bdf8',
+                isSvenMode()
+                  ? 'DRUK OP [E] / [SLA] 👊!'
+                  : tomHoe
+                    ? 'DRUK OP [E] / [SLA] ✨!'
+                    : player.pickaxeUses > 0
+                      ? 'DRUK OP [E] / [SLA] 🔨!'
+                      : 'HAMER VAN THOR NODIG 🔨!',
+                isSvenMode() ? '#fb923c' : tomHoe ? '#4ade80' : '#38bdf8',
               );
             } else if (grid[r][rightCol] === 15 && flagGoal.warningTimer <= 0) {
               flagGoal.warningTimer = 90;
@@ -2163,6 +2586,38 @@ export const GameView: React.FC = () => {
       const newBottomRow = Math.floor((player.y + player.h - 0.01) / TILE);
 
       if (player.vy > 0) {
+        if (isSvenMode() && newBottomRow >= 0 && newBottomRow < 13) {
+          let brokeAirBlock = false;
+          let solidNonAirCol: number | null = null;
+          for (let c = newLeftCol; c <= newRightCol; c++) {
+            if (!isSolidTile(c, newBottomRow)) continue;
+            const tileBelow = grid[newBottomRow + 1]?.[c] ?? 1;
+            const t = grid[newBottomRow][c];
+            if (tileBelow === 0 && SVEN_BREAKABLE_TILES.has(t)) {
+              if (breakTileBySven(c, newBottomRow)) {
+                brokeAirBlock = true;
+              }
+            } else if (solidNonAirCol === null) {
+              solidNonAirCol = c;
+            }
+          }
+          if (brokeAirBlock) {
+            sfx.breakBlock();
+            screenShake = Math.max(screenShake, 8);
+            addFloatingText(
+              player.x + player.w / 2,
+              newBottomRow * TILE - 12,
+              '💥 KRAAK! +50',
+              '#fb923c',
+            );
+            syncHud();
+            if (solidNonAirCol === null) {
+              player.vy = Math.max(player.vy * 0.35, 1.8);
+              player.onGround = false;
+            }
+          }
+        }
+
         for (let c = newLeftCol; c <= newRightCol; c++) {
           if (isSolidTile(c, newBottomRow)) {
             player.y = newBottomRow * TILE - player.h;
@@ -2271,7 +2726,9 @@ export const GameView: React.FC = () => {
         finalBattle.speechText =
           theme === 'lego'
             ? 'PAS OP! VERSLA DOCTOR DOOM!'
-            : 'PAS OP TOM! SCHIET VUURBALLEN!';
+            : isMarioEnding()
+              ? `PAS OP ${activeHeroNameUpper()}! SCHIET VUURBALLEN!`
+              : 'PAS OP TOM! SCHIET VUURBALLEN!';
         checkpoint.x = 169 * TILE;
         checkpoint.y = 10 * TILE;
         checkpoint.activated = true;
@@ -2382,14 +2839,16 @@ export const GameView: React.FC = () => {
       redstoneSystems.forEach((rs) => {
         if (rs.activated) return;
         const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
+        const leverReachX = isSvenMode() ? 36 : 26;
+        const leverReachY = isSvenMode() ? 44 : 32;
 
         const l1X = rs.leverCol * TILE;
         const l1Y = rs.leverRow * TILE;
         const l1Done = hasSecond ? Boolean(rs.lever1Activated) : rs.activated;
         if (
           !l1Done &&
-          Math.abs(player.x + player.w / 2 - (l1X + 16)) < 26 &&
-          Math.abs(player.y + player.h / 2 - (l1Y + 16)) < 32
+          Math.abs(player.x + player.w / 2 - (l1X + 16)) < leverReachX &&
+          Math.abs(player.y + player.h / 2 - (l1Y + 16)) < leverReachY
         ) {
           rs.lever1Activated = true;
           if (!hasSecond || rs.lever2Activated) {
@@ -2434,8 +2893,8 @@ export const GameView: React.FC = () => {
           const l2X = rs.lever2Col * TILE;
           const l2Y = rs.lever2Row * TILE;
           if (
-            Math.abs(player.x + player.w / 2 - (l2X + 16)) < 26 &&
-            Math.abs(player.y + player.h / 2 - (l2Y + 16)) < 32
+            Math.abs(player.x + player.w / 2 - (l2X + 16)) < leverReachX &&
+            Math.abs(player.y + player.h / 2 - (l2Y + 16)) < leverReachY
           ) {
             rs.lever2Activated = true;
             if (rs.lever1Activated) {
@@ -2800,7 +3259,7 @@ export const GameView: React.FC = () => {
           player.pickaxeUses += pk.uses;
           score += 250;
           sfx.powerupCollect();
-          const isTomHoe = theme === 'lego' && legoHero === 'tom';
+          const isTomHoe = hasTomMagicHoe();
           spawnParticles(
             pk.x + 12,
             pk.y + 12,
@@ -2810,12 +3269,12 @@ export const GameView: React.FC = () => {
           addFloatingText(
             pk.x + 12,
             pk.y - 14,
-            theme === 'lego'
-              ? isTomHoe
-                ? '✨ MAGISCHE SCHOFFEL! DRUK [E] / [SLA]!'
-                : '⚡ HAMER VAN THOR! DRUK [E] / [SLA]!'
-              : 'PICKAXE! DRUK [E] / [HAK]!',
-            isTomHoe ? '#4ade80' : '#38bdf8',
+            isSvenMode()
+              ? '👊 VUISTEN KRACHT! +250'
+              : isTomHoe
+                ? '✨ KRACHT BONUS! +250'
+                : '⚡ HAMER VAN THOR! DRUK [E] / [SLA]!',
+            isSvenMode() ? '#fb923c' : isTomHoe ? '#4ade80' : '#38bdf8',
           );
           syncHud();
         }
@@ -2941,6 +3400,123 @@ export const GameView: React.FC = () => {
         }
       });
 
+      // --- VRIJ BEWEGENDE SWAMPBLOCKS ---
+      swampBlocks.forEach((sb) => {
+        sb.animTimer += 0.14;
+        if (sb.bounceFlash > 0) sb.bounceFlash--;
+
+        const sbGroundCol = Math.floor((sb.x + sb.w / 2) / TILE);
+        const sbGroundRow = Math.floor((sb.y + sb.h + 2) / TILE);
+        const onFloor =
+          sb.vy >= 0 &&
+          (isSolidTile(Math.floor((sb.x + 3) / TILE), sbGroundRow) ||
+            isSolidTile(Math.floor((sb.x + sb.w - 3) / TILE), sbGroundRow));
+
+        const frontX = sb.vx > 0 ? sb.x + sb.w + 3 : sb.x - 3;
+        const frontCol = Math.floor(frontX / TILE);
+        const bodyRow = Math.floor((sb.y + sb.h - 6) / TILE);
+        const headClearRow = Math.floor((sb.y - TILE) / TILE);
+        const floorAheadRow = Math.floor((sb.y + sb.h + 4) / TILE);
+
+        const wallBlocking = isSolidTile(frontCol, bodyRow);
+        const tallBarrier =
+          wallBlocking && isSolidTile(frontCol, Math.max(0, bodyRow - 2));
+        const pitAhead = !isSolidTile(frontCol, floorAheadRow);
+
+        if (onFloor) {
+          if (tallBarrier || sb.x <= 2 * TILE || sb.x >= 165 * TILE) {
+            sb.vx *= -1;
+          } else if (pitAhead || (wallBlocking && !isSolidTile(frontCol, Math.max(0, headClearRow)))) {
+            // Spring vrij over kuilen, lava en lage obstakels heen!
+            sb.vy = -8.8;
+          } else if (Math.random() < 0.012) {
+            sb.vy = -4.5;
+          }
+        }
+
+        sb.vy = Math.min(sb.vy + 0.42, 10);
+        sb.x += sb.vx;
+
+        // X-botsing met dichte blokken
+        const leftC = Math.floor(sb.x / TILE);
+        const rightC = Math.floor((sb.x + sb.w - 0.01) / TILE);
+        const topR = Math.floor((sb.y + 4) / TILE);
+        const botR = Math.floor((sb.y + sb.h - 4) / TILE);
+        if (sb.vx > 0) {
+          for (let r = topR; r <= botR; r++) {
+            if (isSolidTile(rightC, r)) {
+              sb.x = rightC * TILE - sb.w;
+              sb.vx = -Math.abs(sb.vx);
+              break;
+            }
+          }
+        } else if (sb.vx < 0) {
+          for (let r = topR; r <= botR; r++) {
+            if (isSolidTile(leftC, r)) {
+              sb.x = (leftC + 1) * TILE;
+              sb.vx = Math.abs(sb.vx);
+              break;
+            }
+          }
+        }
+        if (sb.x < 1.5 * TILE) {
+          sb.x = 1.5 * TILE;
+          sb.vx = Math.abs(sb.vx);
+        } else if (sb.x > 165 * TILE) {
+          sb.x = 165 * TILE;
+          sb.vx = -Math.abs(sb.vx);
+        }
+
+        sb.y += sb.vy;
+        const newBottom = Math.floor((sb.y + sb.h) / TILE);
+        const bLeft = Math.floor((sb.x + 3) / TILE);
+        const bRight = Math.floor((sb.x + sb.w - 3) / TILE);
+        if (
+          sb.vy > 0 &&
+          (isSolidTile(bLeft, newBottom) || isSolidTile(bRight, newBottom))
+        ) {
+          sb.y = newBottom * TILE - sb.h;
+          sb.vy = 0;
+        }
+        // Vangnet: als het swampblock ooit boven een afgrond zakt, springt hij vanzelf omhoog!
+        if (sb.y > 13.1 * TILE) {
+          sb.y = 13.1 * TILE;
+          sb.vy = -9.6;
+        }
+        if (!isSolidTile(sbGroundCol, 13) && sb.y > 12 * TILE && sb.vy > 0) {
+          sb.vy = -8.4;
+        }
+
+        sb.z = is3DMode
+          ? Math.sin(worldTime * 0.035 + sb.id * 1.7) * (TILE * 0.85)
+          : 0;
+
+        // Speler botst / stuitert hoog op het vrij bewegende Swampblock!
+        if (
+          player.x < sb.x + sb.w - 1 &&
+          player.x + player.w > sb.x + 1 &&
+          player.y < sb.y + sb.h &&
+          player.y + player.h > sb.y &&
+          (!is3DMode || Math.abs(player.z - sb.z) < TILE * 0.95)
+        ) {
+          const prevBottom = player.y - player.vy + player.h;
+          if (player.vy >= 0 && prevBottom <= sb.y + 20) {
+            player.y = sb.y - player.h;
+            player.vy = -15.8;
+            player.onGround = false;
+            sb.bounceFlash = 10;
+            sfx.slimeBounce();
+            spawnParticles(sb.x + sb.w / 2, sb.y, '#4ade80', 14, sb.z);
+            addFloatingText(sb.x + sb.w / 2, sb.y - 12, 'BOING!', '#4ade80');
+          } else {
+            // Zacht duwtje omhoog/opzij zodat speler er nooit in vast komt te zitten
+            player.vy = Math.min(player.vy, -6.2);
+            player.vx = (player.x + player.w / 2 < sb.x + sb.w / 2 ? -1 : 1) * 3.2;
+            sb.bounceFlash = 6;
+          }
+        }
+      });
+
       // --- ENEMIES ---
       enemies.forEach((en) => {
         if (!en.alive) {
@@ -3061,11 +3637,11 @@ export const GameView: React.FC = () => {
           player.vx = -3.2;
           player.vy = -4.2;
           hurtPlayer(
-            theme === 'lego'
-              ? legoHero === 'tom'
-                ? 'Bah, een champignon! Sla hem 3x kapot met je Magische Schoffel of loop eromheen.'
-                : 'Bah, een champignon! Sla hem 3x kapot met Mjölnir of loop eromheen.'
-              : 'Bah, een champignon! Sla hem 3x kapot met je pickaxe of loop eromheen.',
+            isSvenMode()
+              ? 'Bah, een champignon! Sla hem kapot met je vuisten of loop eromheen.'
+              : hasTomMagicHoe()
+                ? 'Bah, een champignon! Sla hem 3x kapot met je wapen of loop eromheen.'
+                : 'Bah, een champignon! Sla hem 3x kapot met Mjölnir of loop eromheen.',
           );
         }
       });
@@ -3302,6 +3878,13 @@ export const GameView: React.FC = () => {
         player.facing =
           clickX + cameraX >= player.x + player.w / 2 ? 1 : -1;
         shootHeroFireball();
+        return;
+      }
+
+      if (!forklift?.active) {
+        player.facing =
+          clickX + cameraX >= player.x + player.w / 2 ? 1 : -1;
+        usePickaxeOrInteract();
       }
     };
 
@@ -3377,10 +3960,27 @@ export const GameView: React.FC = () => {
       },
       setTheme: (nextTheme: GameTheme) => {
         theme = nextTheme;
+        const isSven = nextTheme === 'minecraft' && playerCharacter === 'sven';
+        player.w = isSven ? 48 : 24;
+        player.h = isSven ? 60 : 30;
         syncHud();
       },
       setLegoHero: (nextHero: LegoHeroId) => {
         legoHero = nextHero;
+        syncHud();
+      },
+      setPlayerCharacter: (nextChar: PlayableCharacterId) => {
+        playerCharacter = nextChar;
+        const nextName =
+          CHARACTER_OPTIONS.find((c) => c.id === nextChar)?.name ?? 'Tom';
+        setPlayerNameInput((prev) => {
+          const isDefault =
+            prev === 'Tom' || CHARACTER_OPTIONS.some((c) => c.name === prev);
+          return isDefault ? nextName : prev;
+        });
+        const isSven = theme === 'minecraft' && nextChar === 'sven';
+        player.w = isSven ? 48 : 24;
+        player.h = isSven ? 60 : 30;
         syncHud();
       },
       retryLevel: () => {
@@ -3402,7 +4002,9 @@ export const GameView: React.FC = () => {
           finalBattle.shootTimer = 70;
           finalBattle.firePowerUnlocked = false;
           finalBattle.fireCooldown = 0;
-          finalBattle.speechText = 'TOM! HELP ME!!';
+          finalBattle.speechText = isMarioEnding()
+            ? 'MAMMA MIA! HELP ME!!'
+            : `${activeHeroNameUpper()}! HELP ME!!`;
           finalBattle.tomSpeechText = null;
           checkpoint.x = 169 * TILE;
           checkpoint.y = 10 * TILE;
@@ -3468,6 +4070,7 @@ export const GameView: React.FC = () => {
           buildId,
           theme,
           legoHero,
+          playerCharacter,
           worldTime,
           viewMode: getViewMode3D(),
           transitionAlpha,
@@ -3475,6 +4078,7 @@ export const GameView: React.FC = () => {
           player,
           diamonds,
           slimeballs,
+          swampBlocks,
           pickaxeItems,
           letterItems,
           powerups,
@@ -3502,6 +4106,7 @@ export const GameView: React.FC = () => {
           state,
           theme,
           legoHero,
+          playerCharacter,
           level: currentLevel,
           worldTime,
           logicalWidth,
@@ -3512,6 +4117,7 @@ export const GameView: React.FC = () => {
           player,
           diamonds,
           slimeballs,
+          swampBlocks,
           pickaxeItems,
           letterItems,
           powerups,
@@ -3636,32 +4242,51 @@ export const GameView: React.FC = () => {
             <div className="text-[#fde047] whitespace-nowrap">
               {hud.theme === 'lego'
                 ? `${LEGO_HERO_OPTIONS.find((h) => h.id === hud.legoHero)?.shortName ?? 'AVENGERS'} · LVL ${hud.level}`
-                : `TOM · LVL ${hud.level}`}
+                : `${CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)?.shortName ?? 'TOM'} · LVL ${hud.level}`}
             </div>
             <div>{heartsStr}</div>
-            {hud.pickaxeUses > 0 && (
-              <div
-                className={`flex items-center gap-1 rounded border-2 px-2 py-0.5 text-xs text-white sm:text-sm ${
-                  hud.theme === 'lego' && hud.legoHero === 'tom'
-                    ? 'border-[#86efac] bg-[#15803d] shadow-[0_0_12px_rgba(74,222,128,0.65)]'
-                    : 'border-[#bae6fd] bg-[#0284c7]'
-                }`}
-                title={
-                  hud.theme === 'lego'
-                    ? hud.legoHero === 'tom'
-                      ? 'Magische Schoffel met groene gloed (Druk op E / X / Sla-knop)'
-                      : 'Hamer van Thor / Mjölnir (Druk op E / X / Sla-knop)'
-                    : 'Diamanten Pickaxe (Druk op E / X / Hak-knop)'
-                }
-              >
-                {hud.theme === 'lego'
-                  ? hud.legoHero === 'tom'
-                    ? '✨'
-                    : '🔨'
-                  : '⛏️'}{' '}
-                <span className="tabular-nums">{hud.pickaxeUses}</span>
-              </div>
-            )}
+            {(hud.pickaxeUses > 0 ||
+              hud.theme === 'minecraft' ||
+              hud.legoHero === 'tom') && (() => {
+                const mcChar = CHARACTER_OPTIONS.find(
+                  (c) => c.id === hud.playerCharacter,
+                );
+                const isMcWeapon = hud.theme === 'minecraft' || hud.legoHero === 'tom';
+                const emoji =
+                  hud.theme === 'minecraft'
+                    ? (mcChar?.weaponEmoji ?? '✨')
+                    : hud.legoHero === 'tom'
+                      ? '✨'
+                      : '🔨';
+                const label =
+                  hud.theme === 'minecraft'
+                    ? (mcChar?.weaponLabel ?? 'SCHOFFEL')
+                    : hud.legoHero === 'tom'
+                      ? 'SCHOFFEL'
+                      : String(hud.pickaxeUses);
+                const isSvenHud =
+                  hud.theme === 'minecraft' && hud.playerCharacter === 'sven';
+                return (
+                  <div
+                    className={`flex items-center gap-1 rounded border-2 px-2 py-0.5 text-xs text-white sm:text-sm ${
+                      isSvenHud
+                        ? 'border-[#fdba74] bg-[#c2410c] shadow-[0_0_12px_rgba(249,115,22,0.7)]'
+                        : isMcWeapon
+                          ? 'border-[#86efac] bg-[#15803d] shadow-[0_0_12px_rgba(74,222,128,0.65)]'
+                          : 'border-[#bae6fd] bg-[#0284c7]'
+                    }`}
+                    title={
+                      isSvenHud
+                        ? 'Sven 2× Groot met Reuzenvuisten (Druk op E / X / Sla-knop / Klik)'
+                        : isMcWeapon
+                          ? 'Speciaal Wapen (Druk op E / X / Sla-knop / Klik)'
+                          : 'Hamer van Thor / Mjölnir (Druk op E / X / Sla-knop)'
+                    }
+                  >
+                    {emoji} <span className="tabular-nums">{label}</span>
+                  </div>
+                );
+              })()}
           </div>
 
           {/* Geheime Letters Tracker: B E J O */}
@@ -3781,7 +4406,9 @@ export const GameView: React.FC = () => {
               <span>
                 {hud.theme === 'lego'
                   ? '⚡ DOCTOR DOOM · BEVRIJD ISA!'
-                  : '👑 GHAST KONING • BEVRIJD ISA!'}
+                  : hud.playerCharacter !== 'tom'
+                    ? '👑 GHAST KONING • BEVRIJD LUIGI!'
+                    : '👑 GHAST KONING • BEVRIJD ISA!'}
               </span>
               <span className="text-white tabular-nums">
                 {hud.bossBattle.hp}/{hud.bossBattle.maxHp}
@@ -3939,7 +4566,7 @@ export const GameView: React.FC = () => {
               </div>
             </div>
 
-            {hud.theme === 'lego' && (
+            {hud.theme === 'lego' ? (
               <div className="mb-3 text-left">
                 <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
                   Kies je LEGO held:
@@ -3968,6 +4595,46 @@ export const GameView: React.FC = () => {
                   })}
                 </div>
               </div>
+            ) : (
+              <div className="mb-3 text-left">
+                <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
+                  Kies je karakter:
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {CHARACTER_OPTIONS.map((ch) => {
+                    const active = hud.playerCharacter === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() =>
+                          actionsRef.current?.setPlayerCharacter(ch.id)
+                        }
+                        className={`flex cursor-pointer items-center gap-2 rounded border-2 px-2.5 py-1.5 text-left transition-all ${
+                          active
+                            ? `${ch.accent} shadow-[0_2px_0_#111827]`
+                            : 'border-[#9ca3af] bg-white opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        <span
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-[#111827] text-xs text-white"
+                          style={{ backgroundColor: ch.swatch }}
+                        >
+                          {ch.weaponEmoji}
+                        </span>
+                        <span className="min-w-0 leading-tight">
+                          <span className="block truncate text-xs font-black text-[#111827]">
+                            {ch.name}
+                          </span>
+                          <span className="block truncate text-[10px] font-bold text-[#4b5563]">
+                            {ch.role}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
 
             <div
@@ -3977,18 +4644,38 @@ export const GameView: React.FC = () => {
                   : 'border-[#6b7280] bg-[#e5e7eb]'
               }`}
             >
-              <img
-                src={`${import.meta.env.BASE_URL}assets/aistudio/Tom8bit_7e2458ef.jpg`}
-                alt="8-bit Tom"
-                className="h-24 w-20 shrink-0 rounded border-[3px] border-[#1f2937] bg-white object-contain p-1"
-                style={{ imageRendering: 'pixelated' }}
-              />
+              {hud.theme === 'minecraft' && hud.playerCharacter !== 'tom' ? (
+                <div
+                  className="flex h-24 w-20 shrink-0 flex-col items-center justify-center rounded border-[3px] border-[#1f2937] text-white shadow-inner"
+                  style={{
+                    backgroundColor:
+                      CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
+                        ?.swatch ?? '#15803d',
+                  }}
+                >
+                  <span className="text-3xl">
+                    {CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
+                      ?.weaponEmoji ?? '✨'}
+                  </span>
+                  <span className="mt-1 text-[11px] font-black uppercase tracking-wide">
+                    {CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
+                      ?.shortName ?? ''}
+                  </span>
+                </div>
+              ) : (
+                <img
+                  src={`${import.meta.env.BASE_URL}assets/aistudio/Tom8bit_7e2458ef.jpg`}
+                  alt="8-bit Tom"
+                  className="h-24 w-20 shrink-0 rounded border-[3px] border-[#1f2937] bg-white object-contain p-1"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              )}
               <p className="text-xs leading-relaxed text-[#111827] sm:text-sm">
                 {hud.theme === 'lego' ? (
                   <>
                     Vind de 4 verstopte letters <strong>B - E - J - O</strong>,
                     verzamel gloeiend goudgeel <strong>Mysterium ✦</strong>, sla
-                    rotsblokken en champignons stuk met{' '}
+                    monsters, rotsblokken en champignons stuk met{' '}
                     {hud.legoHero === 'tom' ? (
                       <strong className="text-[#15803d]">
                         Tom&apos;s Magische Schoffel met groene gloed ✨
@@ -4002,9 +4689,58 @@ export const GameView: React.FC = () => {
                 ) : (
                   <>
                     Vind de 4 verstopte letters <strong>B - E - J - O</strong>,
-                    hak rotsblokken en champignons met je{' '}
-                    <strong>Diamanten Pickaxe ⛏️</strong>, activeer de
-                    Redstone-bruggen, bestuur de heftruck en red Isa!
+                    {hud.playerCharacter === 'sven' ? (
+                      <>
+                        {' '}
+                        speel als <strong>Sven (2× zo groot)</strong>, sla{' '}
+                        <strong className="text-[#c2410c]">
+                          alles stuk met je vuisten 👊
+                        </strong>{' '}
+                        en breek luchtblokken door erop te landen!
+                      </>
+                    ) : hud.playerCharacter === 'isa' ? (
+                      <>
+                        {' '}
+                        speel als <strong>Prinses Isa</strong> met je{' '}
+                        <strong className="text-[#be185d]">
+                          Bloemen-Toverstaf 🌸
+                        </strong>
+                        , sla monsters en blokken stuk
+                      </>
+                    ) : hud.playerCharacter === 'jet' ? (
+                      <>
+                        {' '}
+                        speel als <strong>Advocaat Jet</strong> in zwart pak met
+                        het <strong>Wetboek 📖</strong>, sla monsters en blokken
+                        stuk
+                      </>
+                    ) : hud.playerCharacter === 'sylvia' ? (
+                      <>
+                        {' '}
+                        speel als <strong>Sylvia</strong> met haar{' '}
+                        <strong className="text-[#0f766e]">Ster-Staf ⭐</strong>
+                        , sla monsters en blokken stuk
+                      </>
+                    ) : hud.playerCharacter === 'jil' ? (
+                      <>
+                        {' '}
+                        speel als <strong>Verpleegster Jil</strong> 🩺, sla
+                        monsters en blokken stuk
+                      </>
+                    ) : (
+                      <>
+                        {' '}
+                        sla monsters, rotsblokken en champignons stuk met je{' '}
+                        <strong className="text-[#15803d]">
+                          Magische Groene Schoffel ✨
+                        </strong>
+                      </>
+                    )}
+                    , activeer de Redstone-bruggen, bestuur de heftruck en red{' '}
+                    <strong>
+                      {hud.playerCharacter === 'tom' ? 'Isa' : 'Luigi (Mario)'}
+                    </strong>
+                    !
                   </>
                 )}
               </p>
@@ -4056,12 +4792,22 @@ export const GameView: React.FC = () => {
 
             <div className="mb-3 text-xs font-bold leading-relaxed text-[#374151]">
               💻 Toetsenbord: Pijltjes / WASD lopen · Spatie springen ·{' '}
-              <strong>E / X / Enter</strong>{' '}
-              {hud.theme === 'lego'
-                ? hud.legoHero === 'tom'
+              <strong>E / X / Enter / Klik</strong>{' '}
+              {hud.theme === 'minecraft'
+                ? hud.playerCharacter === 'sven'
+                  ? 'slaan met Reuzenvuisten'
+                  : hud.playerCharacter === 'isa'
+                    ? 'zwaaien met Bloemenstaf'
+                    : hud.playerCharacter === 'jet'
+                      ? 'slaan met Wetboek'
+                      : hud.playerCharacter === 'sylvia'
+                        ? 'zwaaien met Sterstaf'
+                        : hud.playerCharacter === 'jil'
+                          ? 'zwaaien met Zorgstaf'
+                          : 'slaan met Magische Schoffel'
+                : hud.legoHero === 'tom'
                   ? 'slaan met Magische Schoffel'
-                  : 'slaan met Mjölnir'
-                : 'hakken'}
+                  : 'slaan met Mjölnir'}
               <br />
               📱 Telefoon/Tablet: Gebruik de knoppen onderin het scherm
             </div>
@@ -4183,15 +4929,28 @@ export const GameView: React.FC = () => {
               {hud.level === 1 ? 'LEVEL 1 GEHAALD!' : 'LEVEL 2 GEHAALD!'}
             </div>
             <div className="mb-3 text-sm font-black uppercase text-[#15803d] sm:text-lg">
-              {hud.level === 1
-                ? hud.theme === 'lego'
-                  ? 'Oh nee! Doctor DOOM heeft Isa meegenomen naar Level 2!'
-                  : 'Oh nee! Een Ghast heeft Isa meegenomen naar Level 2!'
-                : hud.theme === 'lego'
-                  ? hud.legoHero === 'tom'
+              {(() => {
+                const mcHeroName =
+                  CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
+                    ?.name ?? 'Tom';
+                const rescued =
+                  hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
+                    ? 'Luigi'
+                    : 'Isa';
+                if (hud.level === 1) {
+                  return hud.theme === 'lego'
+                    ? 'Oh nee! Doctor DOOM heeft Isa meegenomen naar Level 2!'
+                    : `Oh nee! Een Ghast heeft ${rescued} meegenomen naar Level 2!`;
+                }
+                if (hud.theme === 'lego') {
+                  return hud.legoHero === 'tom'
                     ? '💖 LEGO Tom heeft Doctor DOOM verslagen en Isa voor altijd bevrijd!'
-                    : '💖 De LEGO Helden hebben Doctor DOOM verslagen en Isa voor altijd bevrijd!'
-                  : '💖 Tom heeft de Ghast Koning verslagen en Isa voor altijd bevrijd!'}
+                    : '💖 De LEGO Helden hebben Doctor DOOM verslagen en Isa voor altijd bevrijd!';
+                }
+                return hud.playerCharacter === 'tom'
+                  ? '💖 Tom heeft de Ghast Koning verslagen en Isa voor altijd bevrijd!'
+                  : `★ ${mcHeroName} heeft de Ghast Koning verslagen en Luigi voor altijd bevrijd!`;
+              })()}
             </div>
             <div className="my-3 rounded-lg border-4 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#facc15] p-3.5 shadow-[inset_0_3px_0_#fef9c3,0_6px_0_#78350f]">
               <div className="mb-1 text-xs font-black uppercase tracking-wider text-[#92400e] sm:text-sm">
@@ -4199,7 +4958,11 @@ export const GameView: React.FC = () => {
               </div>
               <div className="text-base font-black leading-snug text-[#991b1b] sm:text-xl">
                 {hud.level === 1
-                  ? 'Geweldig gespeeld! Op naar Level 2 om Isa te redden!'
+                  ? `Geweldig gespeeld! Op naar Level 2 om ${
+                      hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
+                        ? 'Luigi'
+                        : 'Isa'
+                    } te redden!`
                   : 'Super gedaan! Alle avonturen en eindbazen zijn verslagen!'}
               </div>
             </div>
@@ -4274,7 +5037,9 @@ export const GameView: React.FC = () => {
                   onClick={() => actionsRef.current?.nextLevel()}
                   className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
                 >
-                  RED ISA IN LEVEL 2 ➔
+                  {hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
+                    ? 'RED LUIGI IN LEVEL 2 ➔'
+                    : 'RED ISA IN LEVEL 2 ➔'}
                 </button>
               )}
               <button
@@ -4437,32 +5202,46 @@ export const GameView: React.FC = () => {
                     {hud.theme === 'lego' ? '⚡ STRAAL' : '🔥 VUUR'}
                   </button>
                 )}
-                {(hud.pickaxeUses > 0 || hud.is3DMode) && (
-                  <button
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      actionsRef.current?.usePickaxeOrInteract();
-                    }}
-                    className={`flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 ${
-                      hud.theme === 'lego' && hud.legoHero === 'tom'
-                        ? 'border-[#86efac] bg-[#15803d]/90 shadow-[0_0_10px_rgba(74,222,128,0.6)]'
-                        : 'border-[#bae6fd] bg-[#0284c7]/85'
-                    }`}
-                    aria-label={
-                      hud.theme === 'lego'
-                        ? hud.legoHero === 'tom'
-                          ? 'Sla met Magische Schoffel'
-                          : 'Sla met Hamer van Thor'
-                        : 'Hak met Pickaxe'
-                    }
-                  >
-                    {hud.theme === 'lego'
-                      ? hud.legoHero === 'tom'
-                        ? '✨ SLA'
-                        : '🔨 SLA'
-                      : '⛏️ HAK'}
-                  </button>
-                )}
+                {(hud.pickaxeUses > 0 ||
+                  hud.is3DMode ||
+                  hud.theme === 'minecraft' ||
+                  hud.legoHero === 'tom') && (() => {
+                    const mcChar = CHARACTER_OPTIONS.find(
+                      (c) => c.id === hud.playerCharacter,
+                    );
+                    const isSvenBtn =
+                      hud.theme === 'minecraft' && hud.playerCharacter === 'sven';
+                    const btnEmoji =
+                      hud.theme === 'minecraft'
+                        ? (mcChar?.weaponEmoji ?? '✨')
+                        : hud.legoHero === 'tom'
+                          ? '✨'
+                          : '🔨';
+                    return (
+                      <button
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          actionsRef.current?.usePickaxeOrInteract();
+                        }}
+                        className={`flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 ${
+                          isSvenBtn
+                            ? 'border-[#fdba74] bg-[#c2410c]/90 shadow-[0_0_10px_rgba(249,115,22,0.7)]'
+                            : hud.theme === 'minecraft' || hud.legoHero === 'tom'
+                              ? 'border-[#86efac] bg-[#15803d]/90 shadow-[0_0_10px_rgba(74,222,128,0.6)]'
+                              : 'border-[#bae6fd] bg-[#0284c7]/85'
+                        }`}
+                        aria-label={
+                          isSvenBtn
+                            ? 'Sla met Reuzenvuisten'
+                            : hud.theme === 'minecraft' || hud.legoHero === 'tom'
+                              ? 'Sla met wapen'
+                              : 'Sla met Hamer van Thor'
+                        }
+                      >
+                        {btnEmoji} SLA
+                      </button>
+                    );
+                  })()}
                 <button
                   onPointerDown={(e) => {
                     e.preventDefault();
