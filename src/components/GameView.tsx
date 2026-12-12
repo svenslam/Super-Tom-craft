@@ -146,6 +146,58 @@ const LEGO_HERO_OPTIONS: Array<{
 
 const HIGHSCORE_STORAGE_KEY = 'super_mand_craft_highscores_v1';
 const LEGACY_HIGHSCORE_STORAGE_KEY = 'super_tom_craft_highscores_v1';
+const PROGRESS_STORAGE_KEY = 'super_mand_craft_unlocked_world_v1';
+
+const WORLD_CODES: Record<2 | 3 | 4, string> = {
+  2: 'GHAST-21',
+  3: 'ORK-37',
+  4: 'KONG-49',
+};
+const MASTER_WORLD_CODE = 'MAND-99';
+
+function loadUnlockedWorld(): 1 | 2 | 3 | 4 {
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    const n = raw ? Number(raw) : 1;
+    if (n >= 4) return 4;
+    if (n === 3) return 3;
+    if (n === 2) return 2;
+    return 1;
+  } catch {
+    return 1;
+  }
+}
+
+function saveUnlockedWorld(world: 1 | 2 | 3 | 4): 1 | 2 | 3 | 4 {
+  const current = loadUnlockedWorld();
+  const next = (world > current ? world : current) as 1 | 2 | 3 | 4;
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, String(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+function resolveWorldCode(raw: string): 2 | 3 | 4 | null {
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!cleaned) return null;
+  if (cleaned === 'GHAST21') return 2;
+  if (cleaned === 'ORK37') return 3;
+  if (cleaned === 'KONG49') return 4;
+  if (cleaned === 'MAND99') return 4;
+  return null;
+}
+
+function getRewardCodeForClearedLevel(level: number): {
+  code: string;
+  targetLabel: string;
+} {
+  if (level === 1) return { code: WORLD_CODES[2], targetLabel: 'Wereld 2' };
+  if (level === 2) return { code: WORLD_CODES[3], targetLabel: 'Wereld 3' };
+  if (level === 3) return { code: WORLD_CODES[4], targetLabel: 'Wereld 4' };
+  return { code: MASTER_WORLD_CODE, targetLabel: 'alle 4 werelden' };
+}
 
 function loadHighScores(): HighScoreEntry[] {
   try {
@@ -277,12 +329,60 @@ export const GameView: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [transitionFlash, setTransitionFlash] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [startWorld, setStartWorld] = useState<1 | 2 | 3 | 4>(1);
+  const [unlockedWorld, setUnlockedWorld] = useState<1 | 2 | 3 | 4>(() =>
+    loadUnlockedWorld(),
+  );
+  const [startWorld, setStartWorld] = useState<1 | 2 | 3 | 4>(() =>
+    loadUnlockedWorld(),
+  );
+  const [worldCodeInput, setWorldCodeInput] = useState('');
+  const [worldCodeFeedback, setWorldCodeFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [codeCopied, setCodeCopied] = useState(false);
   const [highScores, setHighScores] = useState<HighScoreEntry[]>(() =>
     loadHighScores(),
   );
   const [playerNameInput, setPlayerNameInput] = useState('Tom');
   const [scoreSaved, setScoreSaved] = useState(false);
+
+  const onUnlockWorldRef = useRef<(world: 1 | 2 | 3 | 4) => void>(() => {});
+  onUnlockWorldRef.current = (world: 1 | 2 | 3 | 4) => {
+    const updated = saveUnlockedWorld(world);
+    setUnlockedWorld(updated);
+    setStartWorld((prev) => (updated > prev ? updated : prev));
+  };
+
+  const handleRedeemWorldCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = resolveWorldCode(worldCodeInput);
+    if (!target) {
+      setWorldCodeFeedback({
+        ok: false,
+        text: 'Onbekende code. Controleer je wereld-code en probeer opnieuw.',
+      });
+      return;
+    }
+    const updated = saveUnlockedWorld(target);
+    setUnlockedWorld(updated);
+    setStartWorld(target);
+    setWorldCodeInput('');
+    setWorldCodeFeedback({
+      ok: true,
+      text: `Wereld ${target} vrijgespeeld! Je kunt nu verder spelen vanaf Wereld ${target}.`,
+    });
+  };
+
+  const handleCopyRewardCode = (code: string) => {
+    try {
+      navigator.clipboard?.writeText(code);
+    } catch {
+      // Ignore clipboard permission restrictions
+    }
+    setCodeCopied(true);
+    window.setTimeout(() => setCodeCopied(false), 2200);
+  };
 
   useEffect(() => {
     if (
@@ -290,6 +390,7 @@ export const GameView: React.FC = () => {
       hud.state === GAME_STATE.START
     ) {
       setScoreSaved(false);
+      setCodeCopied(false);
     }
   }, [hud.state]);
 
@@ -954,8 +1055,22 @@ export const GameView: React.FC = () => {
       syncHud();
     };
 
+    const triggerVictory = () => {
+      const nextUnlock = (
+        currentLevel < 4 ? currentLevel + 1 : 4
+      ) as 1 | 2 | 3 | 4;
+      saveUnlockedWorld(nextUnlock);
+      onUnlockWorldRef.current(nextUnlock);
+      state = GAME_STATE.VICTORY;
+      syncHud();
+    };
+
     const startNewGame = (worldNum: 1 | 2 | 3 | 4 = 1) => {
-      startLevel(worldNum, false);
+      const maxUnlocked = loadUnlockedWorld();
+      const allowedWorld = (
+        worldNum > maxUnlocked ? maxUnlocked : worldNum
+      ) as 1 | 2 | 3 | 4;
+      startLevel(allowedWorld, false);
     };
 
     const isSolidTile = (col: number, row: number) => {
@@ -2184,8 +2299,7 @@ export const GameView: React.FC = () => {
                 '#fde047',
                 26,
               );
-              state = GAME_STATE.VICTORY;
-              syncHud();
+              triggerVictory();
             }
           }
           return;
@@ -2337,8 +2451,7 @@ export const GameView: React.FC = () => {
               );
               isaCutscene.ghastVisible = false;
               isaCutscene.phase = 'done';
-              state = GAME_STATE.VICTORY;
-              syncHud();
+              triggerVictory();
             }
           }
           return;
@@ -2369,8 +2482,7 @@ export const GameView: React.FC = () => {
             '#fde047',
             18,
           );
-          state = GAME_STATE.VICTORY;
-          syncHud();
+          triggerVictory();
         }
         return;
       }
@@ -5795,10 +5907,18 @@ export const GameView: React.FC = () => {
               </div>
             )}
 
-            {/* World Selector: Wereld 1, 2, 3 of 4 */}
+            {/* World Selector: Wereld 1, 2, 3 of 4 (vrij te spelen) */}
             <div className="mb-3 text-left">
-              <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
-                Kies startwereld:
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-black uppercase tracking-wider text-[#374151]">
+                <span>Kies startwereld:</span>
+                {unlockedWorld > 1 && (
+                  <span className="text-[11px] font-bold normal-case text-[#15803d]">
+                    Code Wereld {unlockedWorld}:{' '}
+                    <strong className="font-mono">
+                      {WORLD_CODES[unlockedWorld as 2 | 3 | 4]}
+                    </strong>
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {[
@@ -5806,26 +5926,81 @@ export const GameView: React.FC = () => {
                   { id: 2 as const, label: 'Wereld 2', sub: 'Nether & Heftruck' },
                   { id: 3 as const, label: 'Wereld 3', sub: 'Mistbergen · Ork' },
                   { id: 4 as const, label: 'Wereld 4', sub: 'Donkey Toren · Kong' },
-                ].map((w) => (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => setStartWorld(w.id)}
-                    className={`cursor-pointer rounded border-2 px-2 py-1.5 text-left transition-all ${
-                      startWorld === w.id
-                        ? 'border-[#0284c7] bg-[#e0f2fe] shadow-[0_2px_0_#0369a1]'
-                        : 'border-[#9ca3af] bg-white opacity-85 hover:opacity-100'
-                    }`}
-                  >
-                    <span className="block text-xs font-black text-[#111827]">
-                      {w.label}
-                    </span>
-                    <span className="block truncate text-[10px] font-bold text-[#4b5563]">
-                      {w.sub}
-                    </span>
-                  </button>
-                ))}
+                ].map((w) => {
+                  const unlocked = w.id <= unlockedWorld;
+                  const active = startWorld === w.id && unlocked;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        if (!unlocked) {
+                          setWorldCodeFeedback({
+                            ok: false,
+                            text: `Wereld ${w.id} is nog op slot! Haal eerst Wereld ${w.id - 1} of vul een wereld-code in.`,
+                          });
+                          return;
+                        }
+                        setStartWorld(w.id);
+                        setWorldCodeFeedback(null);
+                      }}
+                      aria-disabled={!unlocked}
+                      className={`rounded border-2 px-2 py-1.5 text-left transition-all ${
+                        !unlocked
+                          ? 'cursor-not-allowed border-[#9ca3af] bg-[#e5e7eb] opacity-60'
+                          : active
+                            ? 'cursor-pointer border-[#0284c7] bg-[#e0f2fe] shadow-[0_2px_0_#0369a1]'
+                            : 'cursor-pointer border-[#9ca3af] bg-white opacity-90 hover:opacity-100'
+                      }`}
+                    >
+                      <span className="flex items-center justify-between gap-1 text-xs font-black text-[#111827]">
+                        <span>{w.label}</span>
+                        {!unlocked && <span aria-label="Op slot">🔒</span>}
+                      </span>
+                      <span className="block truncate text-[10px] font-bold text-[#4b5563]">
+                        {unlocked ? w.sub : `Haal eerst Wereld ${w.id - 1}`}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
+
+              {/* Wereld-code invoer om eerder gehaalde werelden te hervatten */}
+              <form
+                onSubmit={handleRedeemWorldCode}
+                className="mt-2 flex flex-wrap items-center gap-1.5 rounded border-2 border-[#9ca3af] bg-white/85 px-2.5 py-1.5"
+              >
+                <span className="text-[11px] font-black text-[#374151] whitespace-nowrap">
+                  🔑 Wereld-code:
+                </span>
+                <input
+                  type="text"
+                  maxLength={14}
+                  value={worldCodeInput}
+                  onChange={(e) => {
+                    setWorldCodeInput(e.target.value);
+                    if (worldCodeFeedback) setWorldCodeFeedback(null);
+                  }}
+                  placeholder="Bijv. GHAST-21"
+                  className="min-w-[110px] flex-1 rounded border border-[#9ca3af] bg-white px-2 py-1 text-xs font-black uppercase tracking-wider text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0284c7]"
+                />
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded border-2 border-b-[3px] border-[#0c4a6e] bg-[#0284c7] px-3 py-1 text-[11px] font-black text-white whitespace-nowrap shrink-0 hover:bg-[#0369a1]"
+                >
+                  VRIJSPELEN
+                </button>
+              </form>
+              {worldCodeFeedback && (
+                <div
+                  className={`mt-1 text-[11px] font-black ${
+                    worldCodeFeedback.ok ? 'text-[#15803d]' : 'text-[#b91c1c]'
+                  }`}
+                >
+                  {worldCodeFeedback.ok ? '✅ ' : '🔒 '}
+                  {worldCodeFeedback.text}
+                </div>
+              )}
             </div>
 
             <div
@@ -6163,6 +6338,34 @@ export const GameView: React.FC = () => {
                       : 'Meesterlijk! Alle 4 werelden inclusief Koning Kong zijn verslagen!'}
               </div>
             </div>
+
+            {(() => {
+              const reward = getRewardCodeForClearedLevel(hud.level);
+              return (
+                <div className="mb-3 rounded-lg border-[3px] border-[#0284c7] bg-[#e0f2fe] p-3 text-left shadow-sm">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-[#0369a1]">
+                    🔑 JOUW CODE VOOR {reward.targetLabel.toUpperCase()}:
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="rounded border-2 border-[#0c4a6e] bg-white px-3 py-1 font-mono text-lg font-black tracking-widest text-[#111827] select-all sm:text-xl">
+                      {reward.code}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyRewardCode(reward.code)}
+                      className="cursor-pointer rounded border-2 border-b-4 border-[#0c4a6e] bg-[#0284c7] px-3 py-1.5 text-xs font-black text-white whitespace-nowrap shrink-0 hover:bg-[#0369a1]"
+                    >
+                      {codeCopied ? '✓ GEKOPIEERD!' : '📋 KOPIEER CODE'}
+                    </button>
+                  </div>
+                  <div className="mt-1 text-[11px] font-bold text-[#1e3a8a]">
+                    {hud.level < 4
+                      ? `Wereld ${hud.level + 1} is nu vrijgespeeld! Bewaar deze code om later direct bij ${reward.targetLabel} verder te gaan.`
+                      : 'Bewaar deze meester-code om later altijd alle 4 werelden vrij te spelen!'}
+                  </div>
+                </div>
+              );
+            })()}
             <p className="mb-3 text-sm font-bold text-[#374151] tabular-nums">
               Eindscore: {String(hud.score).padStart(4, '0')} ·{' '}
               {hud.theme === 'lego' ? 'Mysterium' : 'Diamanten'}:{' '}
