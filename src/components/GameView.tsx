@@ -15,6 +15,13 @@ import {
   CASTLE_DOOR_COL,
   ChickenEgg,
   DiamondItem,
+  DkBarrel,
+  DkConveyor,
+  DkHammerItem,
+  DkLadder,
+  DkRivet,
+  DkSpring,
+  DkSurpriseItem,
   EnemyEntity,
   FLAG_GOAL_COL,
   FinalBattleState,
@@ -30,7 +37,6 @@ import {
   IsaCutscene,
   LEVEL_COLS,
   LEVEL_ROWS,
-  LEVEL_WIDTH,
   LegoHeroId,
   LetterItem,
   LetterKey,
@@ -167,7 +173,14 @@ function loadHighScores(): HighScoreEntry[] {
           name: item.name.slice(0, 18),
           score: Math.floor(item.score),
           theme: item.theme === 'lego' ? 'lego' : 'minecraft',
-          level: item.level === 3 ? 3 : item.level === 2 ? 2 : 1,
+          level:
+            item.level === 4
+              ? 4
+              : item.level === 3
+                ? 3
+                : item.level === 2
+                  ? 2
+                  : 1,
           createdAt:
             typeof item.createdAt === 'string'
               ? item.createdAt
@@ -264,7 +277,7 @@ export const GameView: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [transitionFlash, setTransitionFlash] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [startWorld, setStartWorld] = useState<1 | 2 | 3>(1);
+  const [startWorld, setStartWorld] = useState<1 | 2 | 3 | 4>(1);
   const [highScores, setHighScores] = useState<HighScoreEntry[]>(() =>
     loadHighScores(),
   );
@@ -307,7 +320,7 @@ export const GameView: React.FC = () => {
   }, [hud.is3DMode]);
 
   const actionsRef = useRef<{
-    startNewGame: (worldNum?: 1 | 2 | 3) => void;
+    startNewGame: (worldNum?: 1 | 2 | 3 | 4) => void;
     goToMenu: () => void;
     setTheme: (theme: GameTheme) => void;
     setLegoHero: (hero: LegoHeroId) => void;
@@ -421,6 +434,18 @@ export const GameView: React.FC = () => {
     let slowMoStepAcc = 0;
     let slowMoSoundCooldown = 0;
     let svenZapCooldown = 0;
+    let dkLadders: DkLadder[] = [];
+    let dkBarrels: DkBarrel[] = [];
+    let dkConveyors: DkConveyor[] = [];
+    let dkSprings: DkSpring[] = [];
+    let dkHammers: DkHammerItem[] = [];
+    let dkRivets: DkRivet[] = [];
+    let dkSurprises: DkSurpriseItem[] = [];
+    let dkHammerTimer = 0;
+    let dkBarrelSpawnTimer = 50;
+    let nextBarrelId = 1;
+    let onLadder = false;
+    let level4CamAnchorY = 0;
 
     const checkpoint = {
       x: 78 * TILE,
@@ -528,6 +553,7 @@ export const GameView: React.FC = () => {
         poweredUp: player.poweredUp,
         pickaxeUses: player.pickaxeUses,
         slimeBoostTimer: player.slimeBoostTimer,
+        dkHammerTimer,
         collectedLetters: { ...collectedLetters },
         is3DMode,
         viewMode3D: getViewMode3D(),
@@ -553,7 +579,7 @@ export const GameView: React.FC = () => {
           : null,
         cinemaMode: Boolean(
           state === GAME_STATE.VICTORY_SLIDE &&
-            (currentLevel === 2 || currentLevel === 3) &&
+            (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
             finalBattle &&
             finalBattle.cutscenePhase !== 'none' &&
             finalBattle.cutscenePhase !== 'done',
@@ -583,6 +609,16 @@ export const GameView: React.FC = () => {
       ghastBoss = built.ghastBoss;
       threeDButton = built.threeDButton;
       return2DPortal = built.return2DPortal;
+      dkLadders = built.dkLadders;
+      dkConveyors = built.dkConveyors;
+      dkSprings = built.dkSprings;
+      dkHammers = built.dkHammers;
+      dkRivets = built.dkRivets;
+      dkSurprises = built.dkSurprises;
+      dkBarrels = [];
+      dkHammerTimer = 0;
+      dkBarrelSpawnTimer = 50;
+      onLadder = false;
       slowMoFactor = 1;
       slowMoStepAcc = 0;
       slowMoSoundCooldown = 0;
@@ -596,9 +632,14 @@ export const GameView: React.FC = () => {
       blockBounces = [];
       screenShake = 0;
 
-      checkpoint.x = levelNum === 3 ? 82 * TILE : 78 * TILE;
+      checkpoint.x =
+        levelNum === 4 ? 6 * TILE : levelNum === 3 ? 82 * TILE : 78 * TILE;
       checkpoint.y =
-        levelNum === 3 ? (getLevel3SurfaceRow(82) - 2) * TILE : 11 * TILE;
+        levelNum === 4
+          ? 12 * TILE
+          : levelNum === 3
+            ? (getLevel3SurfaceRow(82) - 2) * TILE
+            : 11 * TILE;
       checkpoint.activated = false;
       flagGoal.reached = false;
       flagGoal.warningTimer = 0;
@@ -626,6 +667,39 @@ export const GameView: React.FC = () => {
           portalOpen: 0,
         };
         finalBattle = null;
+      } else if (levelNum === 4) {
+        isaCutscene = null;
+        finalBattle = {
+          active: true,
+          started: false,
+          defeated: false,
+          bossType: 'king_kong',
+          bossX: 20 * TILE,
+          bossY: 6 * TILE - 76,
+          bossBaseY: 6 * TILE - 76,
+          bossVy: 0,
+          bossW: 68,
+          bossH: 76,
+          hp: 6,
+          maxHp: 6,
+          hitFlash: 0,
+          shootTimer: 85,
+          phaseAngle: 0,
+          isaX: 21.5 * TILE,
+          isaY: 3 * TILE - 30,
+          cageBroken: true,
+          firePowerUnlocked: false,
+          fireCooldown: 0,
+          skyHeroGlow: 0,
+          sunsetAlpha: 0,
+          cinemaBars: 0,
+          cutscenePhase: 'none',
+          cutsceneTimer: 0,
+          speechText: isMarioEnding()
+            ? 'MAMMA MIA! HELP BOVENOP!'
+            : `${activeHeroNameUpper()}! KLIM NAAR DE TOP!`,
+          tomSpeechText: null,
+        };
       } else if (levelNum === 3) {
         isaCutscene = null;
         finalBattle = {
@@ -727,6 +801,14 @@ export const GameView: React.FC = () => {
           activated: false,
           pulseTimer: 0,
         };
+      } else if (levelNum === 4) {
+        forklift = null;
+        healPoint = {
+          col: 6,
+          row: 13,
+          activated: false,
+          pulseTimer: 0,
+        };
       } else {
         forklift = null;
         healPoint = null;
@@ -735,6 +817,8 @@ export const GameView: React.FC = () => {
     };
 
     const getGridRows = () => grid.length || LEVEL_ROWS;
+    const getGridCols = () => grid[0]?.length || LEVEL_COLS;
+    const getLevelWidth = () => getGridCols() * TILE;
 
     const getSmoothLevel3SurfaceY = (worldX: number) => {
       const c = Math.max(0, Math.min(LEVEL_COLS, worldX / TILE));
@@ -749,9 +833,15 @@ export const GameView: React.FC = () => {
     };
 
     const resetPlayerToSpawn = () => {
+      onLadder = false;
+      dkBarrels = [];
+      dkHammerTimer = 0;
       if (checkpoint.activated) {
         player.x = checkpoint.x;
         player.y = checkpoint.y - 16;
+      } else if (currentLevel === 4) {
+        player.x = 4 * TILE;
+        player.y = 42 * TILE - player.h;
       } else if (currentLevel === 3) {
         player.x = 3 * TILE;
         player.y = getLevel3SurfaceRow(3) * TILE - player.h;
@@ -778,7 +868,8 @@ export const GameView: React.FC = () => {
         forklift.celebrateTimer = 0;
         forklift.flowers = [];
       }
-      cameraX = Math.max(0, player.x - logicalWidth * 0.35);
+      const maxCamX = Math.max(0, getLevelWidth() - logicalWidth);
+      cameraX = Math.max(0, Math.min(maxCamX, player.x - logicalWidth * 0.35));
       if (currentLevel === 3) {
         const maxCamY = Math.max(0, getGridRows() * TILE - logicalHeight);
         const slopeGroundY = getSmoothLevel3SurfaceY(player.x + player.w / 2);
@@ -786,6 +877,13 @@ export const GameView: React.FC = () => {
           0,
           Math.min(maxCamY, slopeGroundY - logicalHeight * 0.72),
         );
+      } else if (currentLevel === 4) {
+        const maxCamY = Math.max(0, getGridRows() * TILE - logicalHeight);
+        level4CamAnchorY = Math.max(
+          0,
+          Math.min(maxCamY, player.y + player.h - logicalHeight * 0.78),
+        );
+        cameraY = level4CamAnchorY;
       } else {
         cameraY = 0;
       }
@@ -856,13 +954,13 @@ export const GameView: React.FC = () => {
       syncHud();
     };
 
-    const startNewGame = (worldNum: 1 | 2 | 3 = 1) => {
+    const startNewGame = (worldNum: 1 | 2 | 3 | 4 = 1) => {
       startLevel(worldNum, false);
     };
 
     const isSolidTile = (col: number, row: number) => {
       if (row < 0 || row >= getGridRows()) return false;
-      if (col < 0 || col >= LEVEL_COLS) return true;
+      if (col < 0 || col >= getGridCols()) return true;
       return grid[row][col] !== 0;
     };
 
@@ -909,7 +1007,7 @@ export const GameView: React.FC = () => {
       ) {
         for (
           let c = Math.max(1, centerCol - 3);
-          c <= Math.min(LEVEL_COLS - 2, centerCol + 6);
+          c <= Math.min(getGridCols() - 2, centerCol + 6);
           c++
         ) {
           const t = grid[r][c];
@@ -1037,7 +1135,7 @@ export const GameView: React.FC = () => {
       if (
         state !== GAME_STATE.PLAYING ||
         is3DMode ||
-        (currentLevel !== 2 && currentLevel !== 3) ||
+        (currentLevel !== 2 && currentLevel !== 3 && currentLevel !== 4) ||
         !finalBattle?.firePowerUnlocked ||
         finalBattle.defeated ||
         finalBattle.fireCooldown > 0
@@ -1174,9 +1272,32 @@ export const GameView: React.FC = () => {
 
     const usePickaxeOrInteract = () => {
       if (state !== GAME_STATE.PLAYING) return;
+      if (!is3DMode && currentLevel === 4 && dkHammerTimer > 0) {
+        player.swingTimer = 14;
+        const pCx = player.x + player.w / 2;
+        const pCy = player.y + player.h / 2;
+        let smashedBarrel = false;
+        for (const b of dkBarrels) {
+          if (!b.alive) continue;
+          if (Math.hypot(b.x - pCx, b.y - pCy) <= 68) {
+            b.alive = false;
+            smashedBarrel = true;
+            score += 250;
+            sfx.barrelSmash();
+            screenShake = Math.max(screenShake, 8);
+            spawnParticles(b.x, b.y, b.isTnt ? '#ef4444' : '#d97706', 16);
+            spawnParticles(b.x, b.y, '#fde047', 10);
+            addFloatingText(b.x, b.y - 16, '🔨 KRAK! +250', '#fde047');
+          }
+        }
+        if (smashedBarrel) {
+          syncHud();
+          return;
+        }
+      }
       if (
         !is3DMode &&
-        (currentLevel === 2 || currentLevel === 3) &&
+        (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
         finalBattle?.firePowerUnlocked &&
         !finalBattle.defeated
       ) {
@@ -1185,7 +1306,7 @@ export const GameView: React.FC = () => {
       }
       const isSven = isSvenMode();
       const tomHoe = hasTomMagicHoe();
-      const canUseWeapon = tomHoe || player.pickaxeUses > 0;
+      const canUseWeapon = tomHoe || player.pickaxeUses > 0 || dkHammerTimer > 0;
       player.swingTimer = 14;
 
       if (tomHoe) {
@@ -1543,8 +1664,9 @@ export const GameView: React.FC = () => {
       let minedAny = false;
       let hitInteractive2D = false;
       const rowsTotal = getGridRows();
+      const colsTotal = getGridCols();
       for (const targetCol of candidateCols) {
-        if (targetCol < 0 || targetCol >= LEVEL_COLS) continue;
+        if (targetCol < 0 || targetCol >= colsTotal) continue;
         let touchedCol = false;
         for (const r of rowsToCheck) {
           if (r < 0 || r >= rowsTotal) continue;
@@ -1578,7 +1700,10 @@ export const GameView: React.FC = () => {
             minedAny = true;
             touchedCol = true;
             triggerMegaSuperTnt(targetCol, r);
-          } else if (tile === 4 && (currentLevel === 3 || r < 13)) {
+          } else if (
+            tile === 4 &&
+            (currentLevel === 3 || currentLevel === 4 || r < 13)
+          ) {
             grid[r][targetCol] = 0;
             minedAny = true;
             touchedCol = true;
@@ -1713,7 +1838,7 @@ export const GameView: React.FC = () => {
 
       if (
         state === GAME_STATE.PLAYING &&
-        (currentLevel === 2 || currentLevel === 3) &&
+        (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
         finalBattle?.started &&
         !finalBattle.defeated &&
         !forklift?.active
@@ -1725,6 +1850,13 @@ export const GameView: React.FC = () => {
           if (fb.fromPlayer || fb.life <= 0) continue;
           const d = Math.hypot(fb.x - pCx, fb.y - pCy);
           if (d < minDangerDist) minDangerDist = d;
+        }
+        if (currentLevel === 4) {
+          for (const b of dkBarrels) {
+            if (!b.alive) continue;
+            const d = Math.hypot(b.x - pCx, b.y - pCy);
+            if (d < minDangerDist) minDangerDist = d;
+          }
         }
         const targetSlow = minDangerDist < 95 ? 0.3 : 1.0;
         if (targetSlow < 0.5 && slowMoFactor > 0.72 && slowMoSoundCooldown <= 0) {
@@ -1761,16 +1893,24 @@ export const GameView: React.FC = () => {
         if (!finalBattle || finalBattle.defeated) return;
         const isWhiteOrc =
           finalBattle.bossType === 'white_orc' || currentLevel === 3;
+        const isKingKong =
+          finalBattle.bossType === 'king_kong' || currentLevel === 4;
         finalBattle.hp = 0;
         finalBattle.defeated = true;
         finalBattle.cutscenePhase = 'boss_explode';
         finalBattle.cutsceneTimer = 0;
-        finalBattle.speechText = isWhiteOrc
-          ? 'DE MISTBERGEN ZIJN VRIJ! ★'
-          : isMarioEnding()
-            ? `WAHOO ${activeHeroNameUpper()}!!`
-            : `JAAA ${activeHeroNameUpper()}!!`;
+        finalBattle.speechText = isKingKong
+          ? isMarioEnding()
+            ? 'WAHOO! KONING KONG VERSLAGEN! ★'
+            : 'DE TOREN IS VAN ONS! ♥'
+          : isWhiteOrc
+            ? 'DE MISTBERGEN ZIJN VRIJ! ★'
+            : isMarioEnding()
+              ? `WAHOO ${activeHeroNameUpper()}!!`
+              : `JAAA ${activeHeroNameUpper()}!!`;
         fireballs = [];
+        dkBarrels = [];
+        dkHammerTimer = 0;
         score += 1500;
         sfx.megaExplosion();
         screenShake = 24;
@@ -1779,7 +1919,13 @@ export const GameView: React.FC = () => {
         spawnParticles(
           bx,
           by,
-          isWhiteOrc ? '#e2e8f0' : theme === 'lego' ? '#22c55e' : '#f97316',
+          isKingKong
+            ? '#f59e0b'
+            : isWhiteOrc
+              ? '#e2e8f0'
+              : theme === 'lego'
+                ? '#22c55e'
+                : '#f97316',
           36,
         );
         spawnParticles(bx, by, '#fde047', 30);
@@ -1787,11 +1933,15 @@ export const GameView: React.FC = () => {
         addFloatingText(
           bx,
           finalBattle.bossY - 16,
-          isWhiteOrc
-            ? '💥 DE WITTE ORK VERSLAGEN! +1500'
-            : theme === 'lego'
-              ? '💥 DOCTOR DOOM VERSLAGEN! +1500'
-              : '💥 GHAST KONING VERSLAGEN! +1500',
+          isKingKong
+            ? theme === 'lego'
+              ? '💥 MEGA KONG-BOT VERSLAGEN! +1500'
+              : '💥 KONING KONG VERSLAGEN! +1500'
+            : isWhiteOrc
+              ? '💥 DE WITTE ORK VERSLAGEN! +1500'
+              : theme === 'lego'
+                ? '💥 DOCTOR DOOM VERSLAGEN! +1500'
+                : '💥 GHAST KONING VERSLAGEN! +1500',
           '#fde047',
         );
 
@@ -1822,14 +1972,15 @@ export const GameView: React.FC = () => {
 
       if (state === GAME_STATE.VICTORY_SLIDE) {
         if (
-          (currentLevel === 2 || currentLevel === 3) &&
+          (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
           finalBattle &&
           finalBattle.cutscenePhase !== 'none'
         ) {
           finalBattle.cutsceneTimer++;
           finalBattle.cinemaBars = Math.min(1, finalBattle.cinemaBars + 0.038);
-          cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.06;
-          if (currentLevel === 3) {
+          cameraX +=
+            (Math.max(0, getLevelWidth() - logicalWidth) - cameraX) * 0.06;
+          if (currentLevel === 3 || currentLevel === 4) {
             cameraY += (0 - cameraY) * 0.08;
           }
 
@@ -1839,16 +1990,29 @@ export const GameView: React.FC = () => {
             if (c.y > logicalHeight + 10) c.y = -10;
           });
 
-          const groundY = (currentLevel === 3 ? 11 : 13) * TILE - player.h;
-          if (player.y < groundY) {
-            player.vy = Math.min(player.vy + 0.48, 10);
-            player.y = Math.min(groundY, player.y + player.vy);
-          } else {
-            player.y = groundY;
-            player.vy = 0;
+          if (currentLevel !== 4) {
+            const groundY = (currentLevel === 3 ? 11 : 13) * TILE - player.h;
+            if (player.y < groundY) {
+              player.vy = Math.min(player.vy + 0.48, 10);
+              player.y = Math.min(groundY, player.y + player.vy);
+            } else {
+              player.y = groundY;
+              player.vy = 0;
+            }
           }
 
           if (finalBattle.cutscenePhase === 'boss_explode') {
+            if (currentLevel === 4) {
+              const targetDeckY =
+                (player.y < 8 * TILE ? 6 : 10) * TILE - player.h;
+              if (player.y < targetDeckY) {
+                player.vy = Math.min(player.vy + 0.48, 10);
+                player.y = Math.min(targetDeckY, player.y + player.vy);
+              } else {
+                player.y = targetDeckY;
+                player.vy = 0;
+              }
+            }
             if (finalBattle.cutsceneTimer % 8 === 0) {
               const bx =
                 finalBattle.bossX + Math.random() * finalBattle.bossW;
@@ -1859,7 +2023,7 @@ export const GameView: React.FC = () => {
             }
             if (finalBattle.cutsceneTimer === 45) {
               finalBattle.cageBroken = true;
-              if (currentLevel !== 3) {
+              if (currentLevel !== 3 && currentLevel !== 4) {
                 sfx.cageShatter();
                 screenShake = 12;
                 spawnParticles(
@@ -1876,23 +2040,31 @@ export const GameView: React.FC = () => {
                 20,
               );
               finalBattle.speechText =
-                currentLevel === 3
-                  ? 'DE WITTE ORK IS VERSLAGEN! ★'
-                  : isMarioEnding()
-                    ? 'DE KOOI IS STUK! ★'
-                    : 'DE KOOI IS STUK! ♥';
+                currentLevel === 4
+                  ? theme === 'lego'
+                    ? 'MEGA KONG-BOT IS VERSLAGEN! ★'
+                    : 'KONING KONG IS VERSLAGEN! ★'
+                  : currentLevel === 3
+                    ? 'DE WITTE ORK IS VERSLAGEN! ★'
+                    : isMarioEnding()
+                      ? 'DE KOOI IS STUK! ★'
+                      : 'DE KOOI IS STUK! ♥';
             }
             if (finalBattle.cutsceneTimer >= 82) {
               finalBattle.cutscenePhase = 'rescue';
               finalBattle.cutsceneTimer = 0;
               finalBattle.speechText =
-                currentLevel === 3
+                currentLevel === 4
                   ? isMarioEnding()
-                    ? `WAHOO ${activeHeroNameUpper()}! DE TOP IS VRIJ! ★`
-                    : `GEWELDIG ${activeHeroNameUpper()}! DE WITTE ORK IS WEG! ♥`
-                  : isMarioEnding()
-                    ? 'MIJN HELD! MAMMA MIA, DANKJEWEL! ★'
-                    : `MIJN HELD ${activeHeroNameUpper()}! JE HEBT ME BEVRIJD! ♥`;
+                    ? `WAHOO ${activeHeroNameUpper()}! KOM NAAR BOVEN! ★`
+                    : `GEWELDIG ${activeHeroNameUpper()}! KOM NAAR DE KROON! ♥`
+                  : currentLevel === 3
+                    ? isMarioEnding()
+                      ? `WAHOO ${activeHeroNameUpper()}! DE TOP IS VRIJ! ★`
+                      : `GEWELDIG ${activeHeroNameUpper()}! DE WITTE ORK IS WEG! ♥`
+                    : isMarioEnding()
+                      ? 'MIJN HELD! MAMMA MIA, DANKJEWEL! ★'
+                      : `MIJN HELD ${activeHeroNameUpper()}! JE HEBT ME BEVRIJD! ♥`;
               finalBattle.tomSpeechText = isMarioEnding()
                 ? 'IK KOM ERAAN, LUIGI!'
                 : 'IK KOM ERAAN, ISA!';
@@ -1909,11 +2081,37 @@ export const GameView: React.FC = () => {
               finalBattle.sunsetAlpha + 0.014,
             );
             const stopX = finalBattle.isaX - Math.max(20, player.w - 4);
-            if (player.x < stopX) {
-              player.walkFrame += 0.18;
-              player.x = Math.min(stopX, player.x + 2.0);
+            if (currentLevel === 4) {
+              const crownY = 3 * TILE - player.h;
+              const ladderX = 19 * TILE + 4;
+              if (player.y > crownY + 1) {
+                const dxLad = ladderX - player.x;
+                if (Math.abs(dxLad) > 2) {
+                  player.facing = dxLad > 0 ? 1 : -1;
+                  player.x += Math.sign(dxLad) * Math.min(2.8, Math.abs(dxLad));
+                  player.walkFrame += 0.2;
+                } else {
+                  player.x = ladderX;
+                  player.y = Math.max(crownY, player.y - 2.6);
+                  player.walkFrame += 0.22;
+                }
+              } else {
+                player.y = crownY;
+                player.facing = 1;
+                if (player.x < stopX) {
+                  player.walkFrame += 0.18;
+                  player.x = Math.min(stopX, player.x + 2.0);
+                } else {
+                  player.walkFrame = 0;
+                }
+              }
             } else {
-              player.walkFrame = 0;
+              if (player.x < stopX) {
+                player.walkFrame += 0.18;
+                player.x = Math.min(stopX, player.x + 2.0);
+              } else {
+                player.walkFrame = 0;
+              }
             }
             if (finalBattle.cutsceneTimer % 20 === 8) {
               addFloatingText(
@@ -1923,7 +2121,11 @@ export const GameView: React.FC = () => {
                 isMarioEnding() ? '#fde047' : '#f472b6',
               );
             }
-            if (finalBattle.cutsceneTimer >= 120 && player.x >= stopX - 1) {
+            if (
+              finalBattle.cutsceneTimer >= 120 &&
+              player.x >= stopX - 1 &&
+              (currentLevel !== 4 || player.y <= 3 * TILE - player.h + 2)
+            ) {
               finalBattle.cutscenePhase = 'embrace';
               finalBattle.cutsceneTimer = 0;
               finalBattle.speechText = isMarioEnding()
@@ -1993,7 +2195,7 @@ export const GameView: React.FC = () => {
           flagGoal.flagY += slideSpeed;
         }
         if (currentLevel === 1) {
-          cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.05;
+          cameraX += (Math.max(0, getLevelWidth() - logicalWidth) - cameraX) * 0.05;
         }
         if (player.y + player.h < flagGoal.bottomY) {
           player.y = Math.min(flagGoal.bottomY - player.h, player.y + slideSpeed);
@@ -2027,7 +2229,7 @@ export const GameView: React.FC = () => {
       if (state === GAME_STATE.ENTER_DOOR) {
         if (currentLevel === 1 && isaCutscene) {
           isaCutscene.timer++;
-          cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.05;
+          cameraX += (Math.max(0, getLevelWidth() - logicalWidth) - cameraX) * 0.05;
 
           confetti.forEach((c) => {
             c.x += c.vx + Math.sin(worldTime * 0.04 + c.rot) * 0.6;
@@ -2145,7 +2347,7 @@ export const GameView: React.FC = () => {
         const doorCenterX = castleDoor.x + castleDoor.w / 2 - player.w / 2;
         player.walkFrame += 0.25;
         player.x += 2.6;
-        cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.1;
+        cameraX += (Math.max(0, getLevelWidth() - logicalWidth) - cameraX) * 0.1;
 
         confetti.forEach((c) => {
           c.x += c.vx + Math.sin(worldTime * 0.05 + c.rot) * 0.8;
@@ -2570,6 +2772,103 @@ export const GameView: React.FC = () => {
         player.z = 0;
       }
 
+      if (currentLevel === 4 && dkHammerTimer > 0) {
+        dkHammerTimer--;
+        if (dkHammerTimer % 15 === 0 || dkHammerTimer === 0) {
+          syncHud();
+        }
+      }
+
+      const isLadderUnlocked = (lad: DkLadder) =>
+        !(lad.golden && lad.topRow === 14) ||
+        redstoneSystems.some(
+          (r) => r.id === 'l4_secret_ladder' && r.activated,
+        );
+
+      if (currentLevel === 4 && !is3DMode) {
+        const pCenterX = player.x + player.w / 2;
+        const pFeetY = player.y + player.h;
+        const matchingLadder = dkLadders.find((lad) => {
+          if (!isLadderUnlocked(lad)) return false;
+          const lx = lad.col * TILE + 16;
+          if (Math.abs(pCenterX - lx) > 15) return false;
+          const topY = lad.topRow * TILE;
+          const botY = lad.bottomRow * TILE;
+          if (keys.up) {
+            return pFeetY > topY + 2 && pFeetY <= botY + 10;
+          }
+          if (keys.down) {
+            return pFeetY >= topY - 6 && pFeetY < botY - 2;
+          }
+          return false;
+        });
+        if (!onLadder && matchingLadder) {
+          onLadder = true;
+          player.vy = 0;
+          player.onGround = false;
+          player.coyoteTimer = 0;
+          player.jumpBuffer = 0;
+          keys.jumpJustPressed = false;
+        }
+      } else {
+        onLadder = false;
+      }
+
+      if (onLadder) {
+        const activeLad = dkLadders.find(
+          (lad) =>
+            isLadderUnlocked(lad) &&
+            Math.abs(player.x + player.w / 2 - (lad.col * TILE + 16)) <= 18 &&
+            player.y + player.h >= lad.topRow * TILE - 8 &&
+            player.y + player.h <= lad.bottomRow * TILE + 10,
+        );
+        if (!activeLad) {
+          onLadder = false;
+        } else {
+          player.vy = 0;
+          player.onGround = false;
+          player.coyoteTimer = 0;
+          player.jumpBuffer = 0;
+          if (keys.up || keys.down) {
+            player.x += (activeLad.col * TILE + 4 - player.x) * 0.28;
+            player.y += keys.up ? -3.1 : 3.1;
+            player.walkFrame += 0.25;
+          } else {
+            player.x += player.vx * 0.45;
+            if (Math.abs(player.x + player.w / 2 - (activeLad.col * TILE + 16)) > 16) {
+              onLadder = false;
+            }
+          }
+          if (player.x < TILE) player.x = TILE;
+          if (player.x > getLevelWidth() - TILE - player.w) {
+            player.x = getLevelWidth() - TILE - player.w;
+          }
+          if (onLadder && player.y + player.h <= activeLad.topRow * TILE) {
+            player.y = activeLad.topRow * TILE - player.h;
+            onLadder = false;
+            player.onGround = true;
+            player.vy = 0;
+          } else if (
+            onLadder &&
+            player.y + player.h >= activeLad.bottomRow * TILE
+          ) {
+            player.y = activeLad.bottomRow * TILE - player.h;
+            onLadder = false;
+            player.onGround = true;
+            player.vy = 0;
+          }
+          if (keys.jumpJustPressed && !keys.up) {
+            onLadder = false;
+            player.vy = jumpForce;
+            player.jumpBuffer = 0;
+            keys.jumpJustPressed = false;
+            sfx.jump();
+          }
+          keys.jumpJustPressed = false;
+        }
+      }
+
+      if (!onLadder) {
       if (player.onGround) {
         player.coyoteTimer = 8;
       } else if (player.coyoteTimer > 0) {
@@ -2602,6 +2901,21 @@ export const GameView: React.FC = () => {
 
       player.vy = Math.min(player.vy + GRAVITY, 12);
 
+      // Lopende banden in Wereld 4
+      if (currentLevel === 4 && player.onGround) {
+        const pCx = player.x + player.w / 2;
+        const pFootY = player.y + player.h;
+        for (const cv of dkConveyors) {
+          if (
+            Math.abs(pFootY - cv.row * TILE) <= 5 &&
+            pCx >= cv.colStart * TILE &&
+            pCx <= (cv.colEnd + 1) * TILE
+          ) {
+            player.x += cv.dir * cv.speed;
+          }
+        }
+      }
+
       // Horizontal X move & collision
       player.x += player.vx;
       if (player.x < 0) {
@@ -2615,7 +2929,7 @@ export const GameView: React.FC = () => {
         !finalBattle.defeated
       ) {
         const arenaMinX = currentLevel === 3 ? 163.5 * TILE : 168.5 * TILE;
-        const arenaMaxX = (LEVEL_COLS - 2) * TILE - player.w;
+        const arenaMaxX = (getGridCols() - 2) * TILE - player.w;
         if (player.x < arenaMinX) {
           player.x = arenaMinX;
           player.vx = 0;
@@ -2661,7 +2975,7 @@ export const GameView: React.FC = () => {
           !player.onGround ||
           player.vy < 0 ||
           targetCol < 0 ||
-          targetCol >= LEVEL_COLS
+          targetCol >= getGridCols()
         ) {
           return false;
         }
@@ -2780,33 +3094,346 @@ export const GameView: React.FC = () => {
           }
         }
       }
+      }
+
+      // --- WERELD 4 SPRINGVEREN, SUPER-HAMERS, VERRASSINGEN, KLINKNAGELS & TONNEN ---
+      if (currentLevel === 4) {
+        // Springveren (launch straight up through edge gaps)
+        dkSprings.forEach((sp) => {
+          if (sp.bounceAnim > 0) sp.bounceAnim--;
+          const sx = sp.col * TILE;
+          const sy = sp.row * TILE;
+          if (
+            player.x + player.w > sx + 2 &&
+            player.x < sx + TILE - 2 &&
+            player.y + player.h >= sy + 6 &&
+            player.y + player.h <= sy + TILE + 4 &&
+            player.vy >= -2
+          ) {
+            player.y = sy - player.h;
+            player.vy = -14.2;
+            player.onGround = false;
+            onLadder = false;
+            sp.bounceAnim = 18;
+            sfx.springBoing();
+            spawnParticles(sx + 16, sy + 12, '#fde047', 12);
+            addFloatingText(sx + 16, sy - 14, 'BOING!! 🌀', '#fde047');
+          }
+        });
+
+        // Super-Hamer oppakken
+        dkHammers.forEach((hm) => {
+          if (hm.collected) return;
+          if (
+            player.x < hm.x + 24 &&
+            player.x + player.w > hm.x &&
+            player.y < hm.y + 24 &&
+            player.y + player.h > hm.y
+          ) {
+            hm.collected = true;
+            dkHammerTimer = 420;
+            score += 200;
+            sfx.powerupCollect();
+            spawnParticles(hm.x + 12, hm.y + 12, '#facc15', 18);
+            addFloatingText(
+              hm.x + 12,
+              hm.y - 14,
+              '🔨 SUPER-HAMER! SLA TONNEN STUK!',
+              '#fde047',
+            );
+            syncHud();
+          }
+        });
+
+        // Verrassingsitems (Paraplu, Hoed, Kroon, Banaan, Cadeaukist)
+        dkSurprises.forEach((sp) => {
+          if (sp.collected) return;
+          if (
+            player.x < sp.x + 24 &&
+            player.x + player.w > sp.x &&
+            player.y < sp.y + 24 &&
+            player.y + player.h > sp.y
+          ) {
+            sp.collected = true;
+            sfx.surpriseBonus();
+            spawnParticles(sp.x + 12, sp.y + 12, '#fde047', 18);
+            spawnParticles(sp.x + 12, sp.y + 12, '#f472b6', 12);
+            if (sp.kind === 'banana') {
+              lives = Math.min(3, lives + 1);
+              player.poweredUp = true;
+              score += 350;
+              addFloatingText(
+                sp.x + 12,
+                sp.y - 16,
+                '🍌 BANAAN! +❤️ & SCHILD!',
+                '#fde047',
+              );
+            } else if (sp.kind === 'mystery_box') {
+              score += 500;
+              for (let k = -2; k <= 2; k++) {
+                diamonds.push({
+                  x: sp.x + k * 22,
+                  y: sp.y - (2 - Math.abs(k)) * 10,
+                  w: 20,
+                  h: 20,
+                  collected: false,
+                  bobOffset: k * 0.4,
+                });
+              }
+              addFloatingText(
+                sp.x + 12,
+                sp.y - 18,
+                '🎁 VERRASSINGSKIST! DIAMANTEN!',
+                '#38bdf8',
+              );
+            } else {
+              const pts =
+                sp.kind === 'crown' ? 600 : sp.kind === 'hat' ? 400 : 300;
+              const lbl =
+                sp.kind === 'crown'
+                  ? `👑 KROON! +${pts}`
+                  : sp.kind === 'hat'
+                    ? `🎩 HOED! +${pts}`
+                    : `☂️ PARAPLU! +${pts}`;
+              score += pts;
+              addFloatingText(sp.x + 12, sp.y - 16, lbl, '#fde047');
+            }
+            syncHud();
+          }
+        });
+
+        // 4 Gouden Klinknagels (Rivets) op de Top Troonbrug (row 6)
+        dkRivets.forEach((rv) => {
+          if (rv.popped) return;
+          const rx = rv.col * TILE;
+          const ry = rv.row * TILE;
+          if (
+            player.x + player.w > rx + 4 &&
+            player.x < rx + TILE - 4 &&
+            player.y + player.h >= ry - 12 &&
+            player.y <= ry + 10
+          ) {
+            rv.popped = true;
+            sfx.rivetPop();
+            screenShake = 9;
+            score += 350;
+            spawnParticles(rx + 16, ry, '#facc15', 18);
+            if (finalBattle && !finalBattle.defeated) {
+              finalBattle.started = true;
+              finalBattle.firePowerUnlocked = true;
+              finalBattle.hp = Math.max(0, finalBattle.hp - 1);
+              finalBattle.hitFlash = 14;
+              addFloatingText(
+                rx + 16,
+                ry - 20,
+                `🔩 NAGEL LOS! (${finalBattle.hp}/${finalBattle.maxHp})`,
+                '#fde047',
+              );
+              if (finalBattle.hp <= 0) {
+                defeatFinalBoss();
+                return;
+              }
+            }
+            syncHud();
+          }
+        });
+
+        // Koning Kong Tonnen spawnen & rollen langs de steigers
+        if (!finalBattle?.defeated) {
+          dkBarrelSpawnTimer--;
+          if (dkBarrelSpawnTimer <= 0 && dkBarrels.length < 8) {
+            dkBarrelSpawnTimer = finalBattle?.started ? 88 : 128;
+            const bOriginX =
+              (finalBattle?.bossX ?? 20 * TILE) +
+              (finalBattle?.bossW ?? 68) / 2;
+            const bOriginY = 6 * TILE - 14;
+            const dir: 1 | -1 =
+              Math.random() < 0.55
+                ? player.x < bOriginX
+                  ? -1
+                  : 1
+                : Math.random() < 0.5
+                  ? -1
+                  : 1;
+            dkBarrels.push({
+              id: nextBarrelId++,
+              x: bOriginX,
+              y: bOriginY,
+              vx: dir * (2.5 + Math.random() * 0.7),
+              vy: 0,
+              r: 11,
+              rot: 0,
+              isTnt: Math.random() < 0.24,
+              droppingLadderId: null,
+              jumpedOver: false,
+              alive: true,
+            });
+          }
+
+          dkBarrels.forEach((b) => {
+            if (!b.alive) return;
+            b.rot += b.vx * 0.14;
+
+            if (b.droppingLadderId !== null) {
+              const lad = dkLadders.find((l) => l.id === b.droppingLadderId);
+              b.vy = 3.5;
+              b.y += b.vy;
+              if (!lad || b.y + b.r >= lad.bottomRow * TILE) {
+                if (lad) b.y = lad.bottomRow * TILE - b.r;
+                b.vy = 0;
+                b.droppingLadderId = null;
+                b.vx = (Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 0.6);
+              }
+            } else {
+              b.vy = Math.min(b.vy + 0.44, 9.5);
+              b.x += b.vx;
+              b.y += b.vy;
+
+              const bCol = Math.floor(b.x / TILE);
+              const bBotRow = Math.floor((b.y + b.r) / TILE);
+              if (b.vy >= 0 && isSolidTile(bCol, bBotRow)) {
+                b.y = bBotRow * TILE - b.r;
+                b.vy = 0;
+                if (Math.abs(b.vx) < 0.2) {
+                  b.vx = (Math.random() < 0.5 ? -1 : 1) * 2.6;
+                }
+              }
+
+              const bLeftCol = Math.floor((b.x - b.r) / TILE);
+              const bRightCol = Math.floor((b.x + b.r) / TILE);
+              const bMidRow = Math.floor(b.y / TILE);
+              if (b.vx < 0 && (b.x - b.r <= TILE || isSolidTile(bLeftCol, bMidRow))) {
+                b.x = Math.max(TILE + b.r, (bLeftCol + 1) * TILE + b.r);
+                b.vx = Math.abs(b.vx);
+              } else if (
+                b.vx > 0 &&
+                (b.x + b.r >= (getGridCols() - 1) * TILE ||
+                  isSolidTile(bRightCol, bMidRow))
+              ) {
+                b.x = Math.min(
+                  (getGridCols() - 1) * TILE - b.r,
+                  bRightCol * TILE - b.r,
+                );
+                b.vx = -Math.abs(b.vx);
+              }
+
+              // Soms rolt een ton via een ladder omlaag
+              if (b.vy === 0 && player.y > b.y + 8) {
+                for (const lad of dkLadders) {
+                  if (!isLadderUnlocked(lad)) continue;
+                  const lx = lad.col * TILE + 16;
+                  if (
+                    Math.abs(b.x - lx) < 3.5 &&
+                    Math.abs(b.y + b.r - lad.topRow * TILE) < 5 &&
+                    Math.random() < 0.38
+                  ) {
+                    b.x = lx;
+                    b.droppingLadderId = lad.id;
+                    break;
+                  }
+                }
+              }
+            }
+
+            // Olievat links onderaan verbrandt de ton
+            if (b.x < 2.6 * TILE && b.y > 39.5 * TILE) {
+              b.alive = false;
+              spawnParticles(b.x, b.y, '#f97316', 8);
+              return;
+            }
+            if (b.y > getGridRows() * TILE + 30) {
+              b.alive = false;
+              return;
+            }
+
+            // Spring-bonus over ton (+100)
+            const pCx = player.x + player.w / 2;
+            const pBot = player.y + player.h;
+            if (
+              !b.jumpedOver &&
+              Math.abs(pCx - b.x) < 16 &&
+              pBot < b.y - b.r &&
+              pBot > b.y - b.r - 56 &&
+              !onLadder
+            ) {
+              b.jumpedOver = true;
+              score += 100;
+              sfx.diamond();
+              addFloatingText(b.x, b.y - 20, '+100 SPRONG!', '#fde047');
+              syncHud();
+            }
+
+            // Speler botst met ton (of slaat kapot met Super-Hamer!)
+            if (
+              player.x < b.x + b.r - 1 &&
+              player.x + player.w > b.x - b.r + 1 &&
+              player.y < b.y + b.r - 1 &&
+              player.y + player.h > b.y - b.r + 1
+            ) {
+              if (dkHammerTimer > 0) {
+                b.alive = false;
+                player.swingTimer = 12;
+                score += 250;
+                sfx.barrelSmash();
+                screenShake = Math.max(screenShake, 8);
+                spawnParticles(
+                  b.x,
+                  b.y,
+                  b.isTnt ? '#ef4444' : '#d97706',
+                  16,
+                );
+                spawnParticles(b.x, b.y, '#fde047', 10);
+                addFloatingText(b.x, b.y - 16, '🔨 KRAK! +250', '#fde047');
+                syncHud();
+              } else {
+                b.alive = false;
+                if (b.isTnt) {
+                  sfx.tntExplosion();
+                  screenShake = 10;
+                  spawnParticles(b.x, b.y, '#ef4444', 18);
+                } else {
+                  spawnParticles(b.x, b.y, '#92400e', 12);
+                }
+                hurtPlayer(
+                  'Geraakt door een ton van Koning Kong! Spring eroverheen of pak de Super-Hamer!',
+                );
+              }
+            }
+          });
+          dkBarrels = dkBarrels.filter((b) => b.alive);
+        }
+      }
 
       if (player.invulnTimer > 0) player.invulnTimer--;
-      if (Math.abs(player.vx) > 0.2 && player.onGround) {
-        player.walkFrame += 0.22;
-      } else {
-        player.walkFrame = 0;
+      if (!onLadder) {
+        if (Math.abs(player.vx) > 0.2 && player.onGround) {
+          player.walkFrame += 0.22;
+        } else {
+          player.walkFrame = 0;
+        }
       }
 
       const pColClamped = Math.max(
         0,
-        Math.min(LEVEL_COLS - 1, Math.floor((player.x + player.w / 2) / TILE)),
+        Math.min(getGridCols() - 1, Math.floor((player.x + player.w / 2) / TILE)),
       );
       const killY =
-        currentLevel === 3
-          ? Math.min(
-              getGridRows() * TILE + 40,
-              (getLevel3SurfaceRow(pColClamped) + 7) * TILE,
-            )
-          : logicalHeight + 40;
+        currentLevel === 4
+          ? getGridRows() * TILE + 40
+          : currentLevel === 3
+            ? Math.min(
+                getGridRows() * TILE + 40,
+                (getLevel3SurfaceRow(pColClamped) + 7) * TILE,
+              )
+            : logicalHeight + 40;
       if (player.y > killY) {
         hurtPlayer(
           'Je bent in een ravijn gevallen! Spring op tijd over de gaten heen.',
         );
       }
 
-      // --- CHECKPOINT ---
-      if (!checkpoint.activated && player.x >= checkpoint.x) {
+      // --- CHECKPOINT (alleen in Levels 1-3; Level 4 gebruikt healPoint & top-entree) ---
+      if (currentLevel !== 4 && !checkpoint.activated && player.x >= checkpoint.x) {
         checkpoint.activated = true;
         sfx.checkpoint();
         spawnParticles(checkpoint.x + 12, checkpoint.y, '#ef4444', 16);
@@ -2818,9 +3445,9 @@ export const GameView: React.FC = () => {
         );
       }
 
-      // --- HERSTELPUNT NET VOOR DE EINDSTRIJD (LEVEL 2 & 3) ---
+      // --- HERSTELPUNT NET VOOR DE EINDSTRIJD (LEVEL 2, 3 & 4) ---
       if (
-        (currentLevel === 2 || currentLevel === 3) &&
+        (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
         healPoint &&
         !healPoint.activated
       ) {
@@ -2920,6 +3547,30 @@ export const GameView: React.FC = () => {
           isSvenMode() ? '#38bdf8' : '#f87171',
         );
         syncHud();
+      } else if (
+        currentLevel === 4 &&
+        finalBattle &&
+        !finalBattle.started &&
+        player.y <= 11.5 * TILE
+      ) {
+        finalBattle.started = true;
+        finalBattle.firePowerUnlocked = true;
+        checkpoint.x = 6 * TILE;
+        checkpoint.y = 12 * TILE;
+        checkpoint.activated = true;
+        bossCheckpointReached = true;
+        sfx.kongRoar();
+        screenShake = 16;
+        spawnParticles(player.x + 12, player.y + 15, '#facc15', 22);
+        addFloatingText(
+          player.x + 12,
+          player.y - 26,
+          theme === 'lego'
+            ? '🦍 MEGA KONG-BOT! POP DE 4 NAGELS OF SCHIET!'
+            : '🦍 KONING KONG! POP DE 4 NAGELS OF SCHIET!',
+          '#fde047',
+        );
+        syncHud();
       }
 
       // --- 3D BUTTON PEDESTAL HALFWAY THROUGH LEVEL 1 & LEVEL 2 ---
@@ -2993,6 +3644,25 @@ export const GameView: React.FC = () => {
             r * TILE + 16,
             theme === 'lego' ? '#bae6fd' : '#fca5a5',
             8,
+          );
+        }
+
+        if (rs.id === 'l4_secret_ladder') {
+          for (const c of [20, 21, 23, 24]) {
+            diamonds.push({
+              x: c * TILE + 6,
+              y: 16 * TILE + 6,
+              w: 20,
+              h: 20,
+              collected: false,
+              bobOffset: c * 0.4,
+            });
+          }
+          addFloatingText(
+            22 * TILE + 16,
+            15 * TILE,
+            '🪜 GOUDEN LIFT-LADDER OPEN!',
+            '#fde047',
           );
         }
 
@@ -3193,9 +3863,9 @@ export const GameView: React.FC = () => {
         }
       }
 
-      // --- LEVEL 2 & LEVEL 3 EINDBAAZ (GHAST KONING / DOCTOR DOOM / WITTE ORK) ---
+      // --- LEVEL 2, 3 & 4 EINDBAAS (GHAST KONING / DOCTOR DOOM / WITTE ORK / KONING KONG) ---
       if (
-        (currentLevel === 2 || currentLevel === 3) &&
+        (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
         finalBattle &&
         finalBattle.started &&
         !finalBattle.defeated
@@ -3203,7 +3873,48 @@ export const GameView: React.FC = () => {
         if (finalBattle.hitFlash > 0) finalBattle.hitFlash--;
         if (finalBattle.fireCooldown > 0) finalBattle.fireCooldown--;
 
-        if (finalBattle.bossType === 'white_orc' || currentLevel === 3) {
+        if (finalBattle.bossType === 'king_kong' || currentLevel === 4) {
+          finalBattle.phaseAngle += 0.038;
+          const bossPatrolMinX = 11 * TILE;
+          const bossPatrolMaxX = 32 * TILE - finalBattle.bossW;
+          const centerX = (bossPatrolMinX + bossPatrolMaxX) / 2;
+          const spanX = (bossPatrolMaxX - bossPatrolMinX) / 2;
+          finalBattle.bossX =
+            centerX + Math.sin(finalBattle.phaseAngle) * spanX;
+          const bridgeFloorY = 6 * TILE - finalBattle.bossH;
+          finalBattle.bossVy = Math.min((finalBattle.bossVy ?? 0) + 0.44, 9.5);
+          finalBattle.bossY += finalBattle.bossVy;
+          if (finalBattle.bossY >= bridgeFloorY) {
+            finalBattle.bossY = bridgeFloorY;
+            finalBattle.bossVy = 0;
+            if (worldTime % 130 === 0) {
+              finalBattle.bossVy = -8.6;
+              sfx.kongRoar();
+            }
+          }
+
+          finalBattle.shootTimer--;
+          if (finalBattle.shootTimer <= 0) {
+            finalBattle.shootTimer = finalBattle.hp <= 3 ? 68 : 92;
+            sfx.fireballWhoosh();
+            const originX = finalBattle.bossX + finalBattle.bossW / 2;
+            const originY = finalBattle.bossY + 28;
+            const dx = player.x + player.w / 2 - originX;
+            const dy = player.y + player.h / 2 - originY;
+            const dist = Math.max(20, Math.hypot(dx, dy));
+            const spd = finalBattle.hp <= 3 ? 4.4 : 3.7;
+            fireballs.push({
+              id: nextFireballId++,
+              x: originX,
+              y: originY,
+              z: 0,
+              vx: (dx / dist) * spd,
+              vy: (dy / dist) * spd,
+              r: 9,
+              life: 200,
+            });
+          }
+        } else if (finalBattle.bossType === 'white_orc' || currentLevel === 3) {
           finalBattle.phaseAngle += 0.045;
           const playerCenterX = player.x + player.w / 2;
           const bossCenterX = finalBattle.bossX + finalBattle.bossW / 2;
@@ -3320,11 +4031,13 @@ export const GameView: React.FC = () => {
             syncHud();
           } else {
             hurtPlayer(
-              finalBattle.bossType === 'white_orc' || currentLevel === 3
-                ? 'Pas op voor de Witte Ork! Spring bovenop hem of schiet met [F] / [E] / [Klik]!'
-                : theme === 'lego'
-                  ? 'Pas op voor Doctor DOOM! Schiet bliksemstralen met [F] / [E] / [Klik]!'
-                  : 'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
+              finalBattle.bossType === 'king_kong' || currentLevel === 4
+                ? 'Pas op voor Koning Kong! Loop over de 4 gouden nagels, spring bovenop hem of schiet met [F] / [E]!'
+                : finalBattle.bossType === 'white_orc' || currentLevel === 3
+                  ? 'Pas op voor de Witte Ork! Spring bovenop hem of schiet met [F] / [E] / [Klik]!'
+                  : theme === 'lego'
+                    ? 'Pas op voor Doctor DOOM! Schiet bliksemstralen met [F] / [E] / [Klik]!'
+                    : 'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
             );
           }
         }
@@ -3439,6 +4152,31 @@ export const GameView: React.FC = () => {
               ) {
                 fb.life = 0;
                 hitPoisonMushroom(m);
+                syncHud();
+                return;
+              }
+            }
+          }
+
+          // Raak rollende Donkey Kong-tonnen in Wereld 4!
+          if (currentLevel === 4) {
+            for (const b of dkBarrels) {
+              if (!b.alive || fb.life <= 0) continue;
+              const dx = fb.x - (b.x + b.r);
+              const dy = fb.y - (b.y + b.r);
+              if (dx * dx + dy * dy < (fb.r + b.r + 4) * (fb.r + b.r + 4)) {
+                fb.life = 0;
+                b.alive = false;
+                score += 250;
+                sfx.barrelSmash();
+                screenShake = Math.max(screenShake, 8);
+                spawnParticles(
+                  b.x + b.r,
+                  b.y + b.r,
+                  b.isTnt ? '#ef4444' : '#d97706',
+                  16,
+                );
+                addFloatingText(b.x + b.r, b.y - 10, '💥 TON KAPOT! +250', '#fde047');
                 syncHud();
                 return;
               }
@@ -3952,6 +4690,7 @@ export const GameView: React.FC = () => {
 
       // --- GOAL REACHED ---
       if (
+        currentLevel !== 4 &&
         allLettersCollected() &&
         !((currentLevel === 2 || currentLevel === 3) && finalBattle && !finalBattle.defeated) &&
         player.x + player.w >= flagGoal.x &&
@@ -3978,9 +4717,10 @@ export const GameView: React.FC = () => {
 
         const chCol = Math.max(
           0,
-          Math.min(LEVEL_COLS - 1, Math.floor((ch.x + 12) / TILE)),
+          Math.min(getGridCols() - 1, Math.floor((ch.x + 12) / TILE)),
         );
-        const surfR = currentLevel === 3 ? getLevel3SurfaceRow(chCol) : 13;
+        const surfR =
+          currentLevel === 4 ? 42 : currentLevel === 3 ? getLevel3SurfaceRow(chCol) : 13;
         const groundTop = surfR * TILE - 22;
         if (ch.y >= groundTop && Math.random() < 0.01) {
           ch.vy = -3.2;
@@ -4019,9 +4759,10 @@ export const GameView: React.FC = () => {
         egg.y += egg.vy;
         const eggCol = Math.max(
           0,
-          Math.min(LEVEL_COLS - 1, Math.floor((egg.x + 5) / TILE)),
+          Math.min(getGridCols() - 1, Math.floor((egg.x + 5) / TILE)),
         );
-        const surfR = currentLevel === 3 ? getLevel3SurfaceRow(eggCol) : 13;
+        const surfR =
+          currentLevel === 4 ? 42 : currentLevel === 3 ? getLevel3SurfaceRow(eggCol) : 13;
         const floorY = surfR * TILE - 11;
         if (egg.y >= floorY) {
           egg.y = floorY;
@@ -4054,9 +4795,10 @@ export const GameView: React.FC = () => {
         chick.animTimer += 0.24;
         const col = Math.max(
           0,
-          Math.min(LEVEL_COLS - 1, Math.floor((chick.x + 7) / TILE)),
+          Math.min(getGridCols() - 1, Math.floor((chick.x + 7) / TILE)),
         );
-        const surfR = currentLevel === 3 ? getLevel3SurfaceRow(col) : 13;
+        const surfR =
+          currentLevel === 4 ? 42 : currentLevel === 3 ? getLevel3SurfaceRow(col) : 13;
         const frontCol = Math.floor(
           (chick.x + (chick.facing === 1 ? 16 : -2)) / TILE,
         );
@@ -4083,7 +4825,7 @@ export const GameView: React.FC = () => {
       );
 
       const targetCamX = player.x - logicalWidth * 0.36;
-      const maxCamX = Math.max(0, LEVEL_WIDTH - logicalWidth);
+      const maxCamX = Math.max(0, getLevelWidth() - logicalWidth);
       const clampedTarget = Math.max(0, Math.min(maxCamX, targetCamX));
       cameraX += (clampedTarget - cameraX) * 0.14;
       if (currentLevel === 3) {
@@ -4099,6 +4841,25 @@ export const GameView: React.FC = () => {
         }
         const clampedCamY = Math.max(0, Math.min(maxCamY, targetCamY));
         cameraY += (clampedCamY - cameraY) * 0.055;
+      } else if (currentLevel === 4) {
+        const maxCamY = Math.max(0, getGridRows() * TILE - logicalHeight);
+        if (onLadder || player.onGround) {
+          level4CamAnchorY = player.y + player.h - logicalHeight * 0.68;
+        } else {
+          const topMargin = 72;
+          const botMargin = 54;
+          if (player.y < level4CamAnchorY + topMargin) {
+            level4CamAnchorY = player.y - topMargin;
+          } else if (
+            player.y + player.h >
+            level4CamAnchorY + logicalHeight - botMargin
+          ) {
+            level4CamAnchorY =
+              player.y + player.h - (logicalHeight - botMargin);
+          }
+        }
+        const clampedCamY = Math.max(0, Math.min(maxCamY, level4CamAnchorY));
+        cameraY += (clampedCamY - cameraY) * 0.085;
       } else {
         cameraY = 0;
       }
@@ -4205,7 +4966,7 @@ export const GameView: React.FC = () => {
       }
 
       if (
-        (currentLevel === 2 || currentLevel === 3) &&
+        (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
         finalBattle?.firePowerUnlocked &&
         !finalBattle.defeated
       ) {
@@ -4318,7 +5079,7 @@ export const GameView: React.FC = () => {
       retryLevel: () => {
         is3DMode = false;
         if (
-          (currentLevel === 2 || currentLevel === 3) &&
+          (currentLevel === 2 || currentLevel === 3 || currentLevel === 4) &&
           bossCheckpointReached &&
           finalBattle &&
           !finalBattle.defeated
@@ -4328,6 +5089,9 @@ export const GameView: React.FC = () => {
           lives = 3;
           player.poweredUp = true;
           fireballs = [];
+          dkBarrels = [];
+          dkHammerTimer = 0;
+          onLadder = false;
           finalBattle.started = false;
           finalBattle.hp = finalBattle.maxHp;
           finalBattle.hitFlash = 0;
@@ -4337,15 +5101,24 @@ export const GameView: React.FC = () => {
           finalBattle.speechText =
             currentLevel === 3
               ? null
-              : isMarioEnding()
-                ? 'MAMMA MIA! HELP ME!!'
-                : `${activeHeroNameUpper()}! HELP ME!!`;
+              : currentLevel === 4
+                ? isMarioEnding()
+                  ? 'MAMMA MIA! HELP BOVENOP!'
+                  : `${activeHeroNameUpper()}! KLIM NAAR DE TOP!`
+                : isMarioEnding()
+                  ? 'MAMMA MIA! HELP ME!!'
+                  : `${activeHeroNameUpper()}! HELP ME!!`;
           finalBattle.tomSpeechText = null;
-          checkpoint.x = currentLevel === 3 ? 161 * TILE : 169 * TILE;
-          checkpoint.y =
-            currentLevel === 3
-              ? (getLevel3SurfaceRow(161) - 2) * TILE
-              : 10 * TILE;
+          if (currentLevel === 4) {
+            checkpoint.x = 6 * TILE;
+            checkpoint.y = 12 * TILE;
+          } else if (currentLevel === 3) {
+            checkpoint.x = 161 * TILE;
+            checkpoint.y = (getLevel3SurfaceRow(161) - 2) * TILE;
+          } else {
+            checkpoint.x = 169 * TILE;
+            checkpoint.y = 10 * TILE;
+          }
           checkpoint.activated = true;
           state = GAME_STATE.PLAYING;
           resetPlayerToSpawn();
@@ -4361,7 +5134,7 @@ export const GameView: React.FC = () => {
         startLevel(currentLevel, false);
       },
       nextLevel: () => {
-        startLevel(currentLevel === 1 ? 2 : 3, true);
+        startLevel(currentLevel < 4 ? ((currentLevel + 1) as 1 | 2 | 3 | 4) : 4, true);
       },
       toggleMute: () => {
         const m = sfx.toggleMute();
@@ -4475,6 +5248,14 @@ export const GameView: React.FC = () => {
           finalBattle,
           forklift,
           healPoint,
+          dkLadders,
+          dkBarrels,
+          dkConveyors,
+          dkSprings,
+          dkHammers,
+          dkRivets,
+          dkSurprises,
+          dkHammerTimer,
           slowMoIntensity:
             slowMoFactor < 0.96
               ? Math.min(1, (1 - slowMoFactor) / 0.7)
@@ -4626,6 +5407,14 @@ export const GameView: React.FC = () => {
                   </div>
                 );
               })()}
+            {(hud.dkHammerTimer ?? 0) > 0 && (
+              <div
+                className="flex animate-pulse items-center gap-1 rounded border-2 border-[#fde047] bg-[#b45309] px-2 py-0.5 text-xs font-black text-white shadow-[0_0_12px_rgba(250,204,21,0.8)] sm:text-sm"
+                title="Donkey Super-Hamer actief! Raak tonnen of druk op [E]!"
+              >
+                🔨 <span className="tabular-nums">{Math.ceil((hud.dkHammerTimer ?? 0) / 60)}s</span>
+              </div>
+            )}
           </div>
 
           {/* Geheime Letters Tracker: B E J O */}
@@ -4732,28 +5521,34 @@ export const GameView: React.FC = () => {
           </div>
         )}
 
-      {/* Boss Health Bar in Level 2 & Level 3 Final Battle */}
+      {/* Boss Health Bar in Level 2, 3 & 4 Final Battle */}
       {hud.bossBattle?.active &&
         !hud.bossBattle.defeated &&
         hud.state === GAME_STATE.PLAYING && (
           <div
             className={`pointer-events-none absolute top-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center rounded-md border-[3px] bg-[#111827]/95 px-4 py-2 shadow-lg ${
-              hud.bossBattle.bossType === 'white_orc' || hud.level === 3
-                ? 'border-[#94a3b8]'
-                : hud.theme === 'lego'
-                  ? 'border-[#22c55e]'
-                  : 'border-[#ef4444]'
+              hud.bossBattle.bossType === 'king_kong' || hud.level === 4
+                ? 'border-[#f59e0b]'
+                : hud.bossBattle.bossType === 'white_orc' || hud.level === 3
+                  ? 'border-[#94a3b8]'
+                  : hud.theme === 'lego'
+                    ? 'border-[#22c55e]'
+                    : 'border-[#ef4444]'
             }`}
           >
             <div className="mb-1 flex items-center gap-2 text-xs font-black tracking-wide text-[#fde047] sm:text-sm">
               <span>
-                {hud.bossBattle.bossType === 'white_orc' || hud.level === 3
-                  ? '🐺 DE WITTE ORK · MISTBERGEN'
-                  : hud.theme === 'lego'
-                    ? '⚡ DOCTOR DOOM · BEVRIJD ISA!'
-                    : hud.playerCharacter !== 'tom'
-                      ? '👑 GHAST KONING • BEVRIJD LUIGI!'
-                      : '👑 GHAST KONING • BEVRIJD ISA!'}
+                {hud.bossBattle.bossType === 'king_kong' || hud.level === 4
+                  ? hud.theme === 'lego'
+                    ? '🤖 MEGA KONG-BOT · DONKEY TOREN'
+                    : '🦍 KONING KONG · DONKEY TOREN'
+                  : hud.bossBattle.bossType === 'white_orc' || hud.level === 3
+                    ? '🐺 DE WITTE ORK · MISTBERGEN'
+                    : hud.theme === 'lego'
+                      ? '⚡ DOCTOR DOOM · BEVRIJD ISA!'
+                      : hud.playerCharacter !== 'tom'
+                        ? '👑 GHAST KONING • BEVRIJD LUIGI!'
+                        : '👑 GHAST KONING • BEVRIJD ISA!'}
               </span>
               <span className="text-white tabular-nums">
                 {hud.bossBattle.hp}/{hud.bossBattle.maxHp}
@@ -4765,11 +5560,13 @@ export const GameView: React.FC = () => {
                   key={idx}
                   className={`h-3 w-7 rounded-sm border border-black/60 transition-colors sm:w-9 ${
                     idx < hud.bossBattle!.hp
-                      ? hud.bossBattle?.bossType === 'white_orc' || hud.level === 3
-                        ? 'bg-gradient-to-b from-[#f1f5f9] to-[#dc2626]'
-                        : hud.theme === 'lego'
-                          ? 'bg-gradient-to-b from-[#4ade80] to-[#15803d]'
-                          : 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
+                      ? hud.bossBattle?.bossType === 'king_kong' || hud.level === 4
+                        ? 'bg-gradient-to-b from-[#facc15] to-[#b45309]'
+                        : hud.bossBattle?.bossType === 'white_orc' || hud.level === 3
+                          ? 'bg-gradient-to-b from-[#f1f5f9] to-[#dc2626]'
+                          : hud.theme === 'lego'
+                            ? 'bg-gradient-to-b from-[#4ade80] to-[#15803d]'
+                            : 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
                       : 'bg-[#374151]'
                   }`}
                 />
@@ -4777,18 +5574,22 @@ export const GameView: React.FC = () => {
             </div>
             <div
               className={`mt-1 text-[11px] font-bold ${
-                hud.bossBattle.bossType === 'white_orc' || hud.level === 3
-                  ? 'text-[#cbd5e1]'
-                  : hud.theme === 'lego'
-                    ? 'text-[#bae6fd]'
-                    : 'text-[#fed7aa]'
+                hud.bossBattle.bossType === 'king_kong' || hud.level === 4
+                  ? 'text-[#fde68a]'
+                  : hud.bossBattle.bossType === 'white_orc' || hud.level === 3
+                    ? 'text-[#cbd5e1]'
+                    : hud.theme === 'lego'
+                      ? 'text-[#bae6fd]'
+                      : 'text-[#fed7aa]'
               }`}
             >
-              {hud.theme === 'minecraft' && hud.playerCharacter === 'sven'
-                ? '⚡ [F] / [E] / [Klik]: Schiet Elektriciteit!'
-                : hud.theme === 'lego'
-                  ? '⚡ [F] / [E] / [Klik]: Schiet Energiestraal!'
-                  : '🔥 [F] / [E] / [Klik]: Schiet Vuurbal!'}
+              {hud.bossBattle.bossType === 'king_kong' || hud.level === 4
+                ? '🔩 Loop over de 4 Gouden Nagels of schiet met [F] / [E] / [Klik]!'
+                : hud.theme === 'minecraft' && hud.playerCharacter === 'sven'
+                  ? '⚡ [F] / [E] / [Klik]: Schiet Elektriciteit!'
+                  : hud.theme === 'lego'
+                    ? '⚡ [F] / [E] / [Klik]: Schiet Energiestraal!'
+                    : '🔥 [F] / [E] / [Klik]: Schiet Vuurbal!'}
             </div>
           </div>
         )}
@@ -4860,7 +5661,7 @@ export const GameView: React.FC = () => {
                 hud.theme === 'lego' ? 'text-[#1d4ed8]' : 'text-[#15803d]'
               }`}
             >
-              3 Werelden vol Avontuur · Minecraft &amp; LEGO · De Witte Ork
+              4 Werelden vol Avontuur · Minecraft, LEGO &amp; Donkey Toren
             </div>
 
             {/* Theme Selection: Minecraft vs LEGO */}
@@ -4994,16 +5795,17 @@ export const GameView: React.FC = () => {
               </div>
             )}
 
-            {/* World Selector: Wereld 1, 2 of 3 */}
+            {/* World Selector: Wereld 1, 2, 3 of 4 */}
             <div className="mb-3 text-left">
               <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
                 Kies startwereld:
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {[
                   { id: 1 as const, label: 'Wereld 1', sub: 'Grasland' },
                   { id: 2 as const, label: 'Wereld 2', sub: 'Nether & Heftruck' },
-                  { id: 3 as const, label: 'Wereld 3', sub: 'Mistbergen · Witte Ork' },
+                  { id: 3 as const, label: 'Wereld 3', sub: 'Mistbergen · Ork' },
+                  { id: 4 as const, label: 'Wereld 4', sub: 'Donkey Toren · Kong' },
                 ].map((w) => (
                   <button
                     key={w.id}
@@ -5053,8 +5855,9 @@ export const GameView: React.FC = () => {
                     ) : (
                       <strong>de Hamer van Thor (Mjölnir) 🔨</strong>
                     )}
-                    , versla <strong>Doctor DOOM</strong> en klim in Wereld 3
-                    schuin omhoog naar de <strong>Witte Ork 🐺</strong>!
+                    , versla <strong>Doctor DOOM</strong>, beklim de{' '}
+                    <strong>Witte Ork 🐺</strong> en trotseer de 3-schermen hoge{' '}
+                    <strong>Donkey Toren (Wereld 4) 🦍</strong>!
                   </>
                 ) : (
                   <>
@@ -5106,9 +5909,9 @@ export const GameView: React.FC = () => {
                         </strong>
                       </>
                     )}
-                    , versla de <strong>Ghast Koning</strong> en klim in{' '}
-                    <strong>Wereld 3</strong> schuin omhoog naar de{' '}
-                    <strong>Witte Ork 🐺</strong>!
+                    , versla de <strong>Ghast Koning</strong>, klim naar de{' '}
+                    <strong>Witte Ork 🐺</strong> en bereik de top van{' '}
+                    <strong>Wereld 4: Donkey Toren 🦍</strong>!
                   </>
                 )}
               </p>
@@ -5298,7 +6101,9 @@ export const GameView: React.FC = () => {
                 ? 'WERELD 1 GEHAALD!'
                 : hud.level === 2
                   ? 'WERELD 2 GEHAALD!'
-                  : 'WERELD 3 GEHAALD!'}
+                  : hud.level === 3
+                    ? 'WERELD 3 GEHAALD!'
+                    : 'WERELD 4 GEHAALD!'}
             </div>
             <div className="mb-3 text-sm font-black uppercase text-[#15803d] sm:text-lg">
               {(() => {
@@ -5313,6 +6118,11 @@ export const GameView: React.FC = () => {
                   return hud.theme === 'lego'
                     ? 'Oh nee! Doctor DOOM heeft Isa meegenomen naar Wereld 2!'
                     : `Oh nee! Een Ghast heeft ${rescued} meegenomen naar Wereld 2!`;
+                }
+                if (hud.level === 4) {
+                  return hud.theme === 'lego'
+                    ? '🦍 De LEGO Helden hebben Mega Kong-Bot in de Donkey Toren verslagen!'
+                    : `🦍 ${mcHeroName} heeft Koning Kong in de Donkey Toren verslagen en ${rescued} gered!`;
                 }
                 if (hud.level === 3) {
                   return hud.theme === 'lego'
@@ -5335,7 +6145,9 @@ export const GameView: React.FC = () => {
                   ? '🏆 WERELD 1 VOLTOOID!'
                   : hud.level === 2
                     ? '🏆 WERELD 2 VOLTOOID!'
-                    : '🏆 ALLE 3 WERELDEN VOLTOOID!'}
+                    : hud.level === 3
+                      ? '🏆 WERELD 3 VOLTOOID!'
+                      : '🏆 ALLE 4 WERELDEN VOLTOOID!'}
               </div>
               <div className="text-base font-black leading-snug text-[#991b1b] sm:text-xl">
                 {hud.level === 1
@@ -5346,7 +6158,9 @@ export const GameView: React.FC = () => {
                     } te redden!`
                   : hud.level === 2
                     ? 'Super! Durf jij nu Wereld 3 aan tegen de Witte Ork?'
-                    : 'Meesterlijk! Alle avonturen en de Witte Ork zijn verslagen!'}
+                    : hud.level === 3
+                      ? 'Fantastisch! Beklim nu de 3-schermen hoge Donkey Toren in Wereld 4!'
+                      : 'Meesterlijk! Alle 4 werelden inclusief Koning Kong zijn verslagen!'}
               </div>
             </div>
             <p className="mb-3 text-sm font-bold text-[#374151] tabular-nums">
@@ -5415,7 +6229,7 @@ export const GameView: React.FC = () => {
             )}
 
             <div className="flex flex-wrap justify-center gap-3">
-              {(hud.level === 1 || hud.level === 2) && (
+              {(hud.level === 1 || hud.level === 2 || hud.level === 3) && (
                 <button
                   onClick={() => actionsRef.current?.nextLevel()}
                   className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
@@ -5424,7 +6238,9 @@ export const GameView: React.FC = () => {
                     ? hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
                       ? 'RED LUIGI IN WERELD 2 ➔'
                       : 'RED ISA IN WERELD 2 ➔'
-                    : 'WERELD 3: DE WITTE ORK ➔'}
+                    : hud.level === 2
+                      ? 'WERELD 3: DE WITTE ORK ➔'
+                      : 'WERELD 4: DONKEY TOREN ➔'}
                 </button>
               )}
               <button
@@ -5496,6 +6312,38 @@ export const GameView: React.FC = () => {
                   }
                   className="flex h-12 w-14 items-center justify-center rounded-xl border-4 border-b-[6px] border-sky-300 bg-sky-800/80 text-xl font-black text-white active:bg-yellow-400 active:text-gray-900"
                   aria-label="Achteruit"
+                >
+                  ▼
+                </button>
+              </div>
+            )}
+            {!hud.is3DMode && hud.level === 4 && (
+              <div className="flex flex-col gap-2">
+                <button
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    actionsRef.current?.setKey('up', true);
+                  }}
+                  onPointerUp={() => actionsRef.current?.setKey('up', false)}
+                  onPointerLeave={() => actionsRef.current?.setKey('up', false)}
+                  onPointerCancel={() => actionsRef.current?.setKey('up', false)}
+                  className="flex h-12 w-14 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-[#0284c7]/85 text-xl font-black text-white active:bg-yellow-400 active:text-gray-900"
+                  aria-label="Ladder Omhoog"
+                >
+                  ▲
+                </button>
+                <button
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    actionsRef.current?.setKey('down', true);
+                  }}
+                  onPointerUp={() => actionsRef.current?.setKey('down', false)}
+                  onPointerLeave={() => actionsRef.current?.setKey('down', false)}
+                  onPointerCancel={() =>
+                    actionsRef.current?.setKey('down', false)
+                  }
+                  className="flex h-12 w-14 items-center justify-center rounded-xl border-4 border-b-[6px] border-[#fde047] bg-[#0284c7]/85 text-xl font-black text-white active:bg-yellow-400 active:text-gray-900"
+                  aria-label="Ladder Omlaag"
                 >
                   ▼
                 </button>

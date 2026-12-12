@@ -421,4 +421,34 @@ export class SoundFX {
     this.playTone(82, 'square', 0.48, 0.06, 46, 0.2);
     this.playTone(165, 'sawtooth', 0.28, 0.12, 72, 0.15);
   }
+
+  barrelSmash() {
+    this.playTone(480, 'square', 0.08, 0, 140, 0.22);
+    this.playTone(210, 'sawtooth', 0.14, 0.04, 75, 0.2);
+    this.playTone(680, 'triangle', 0.12, 0.08, 960, 0.14);
+  }
+
+  rivetPop() {
+    this.playTone(580, 'square', 0.08, 0, 880, 0.18);
+    this.playTone(220, 'triangle', 0.18, 0.06, 95, 0.18);
+    this.playTone(1046.5, 'sine', 0.2, 0.1, null, 0.16);
+  }
+
+  kongRoar() {
+    this.playTone(135, 'sawtooth', 0.35, 0, 70, 0.24);
+    this.playTone(95, 'square', 0.42, 0.05, 52, 0.22);
+    this.playTone(175, 'sawtooth', 0.25, 0.14, 85, 0.16);
+  }
+
+  springBoing() {
+    this.playTone(220, 'sine', 0.14, 0, 740, 0.2);
+    this.playTone(340, 'triangle', 0.22, 0.05, 980, 0.16);
+  }
+
+  surpriseBonus() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      this.playTone(f, 'triangle', 0.16, i * 0.06, null, 0.16);
+    });
+  }
 }

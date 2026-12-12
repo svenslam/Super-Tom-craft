@@ -3,6 +3,8 @@ export const TILE = 32;
 export const LEVEL_COLS = 184;
 export const LEVEL_ROWS = 15;
 export const LEVEL3_ROWS = 54;
+export const LEVEL4_COLS = 44;
+export const LEVEL4_ROWS = 45;
 export const LEVEL_WIDTH = LEVEL_COLS * TILE;
 export const SLIME_BOOST_MAX = 480;
 export const BUTTON_3D_COL = 80;
@@ -237,6 +239,68 @@ export interface PoisonMushroom {
   hitFlash: number;
 }
 
+export interface DkLadder {
+  id: number;
+  col: number;
+  topRow: number;
+  bottomRow: number;
+  golden?: boolean;
+}
+
+export interface DkBarrel {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  rot: number;
+  isTnt: boolean;
+  droppingLadderId: number | null;
+  jumpedOver: boolean;
+  alive: boolean;
+}
+
+export interface DkConveyor {
+  id: number;
+  colStart: number;
+  colEnd: number;
+  row: number;
+  dir: 1 | -1;
+  speed: number;
+}
+
+export interface DkSpring {
+  id: number;
+  col: number;
+  row: number;
+  bounceAnim: number;
+}
+
+export interface DkHammerItem {
+  id: number;
+  x: number;
+  y: number;
+  collected: boolean;
+  bobOffset: number;
+}
+
+export interface DkRivet {
+  id: number;
+  col: number;
+  row: number;
+  popped: boolean;
+}
+
+export interface DkSurpriseItem {
+  id: number;
+  kind: 'umbrella' | 'hat' | 'crown' | 'banana' | 'mystery_box';
+  x: number;
+  y: number;
+  collected: boolean;
+  bobOffset: number;
+}
+
 export interface PlayerState {
   x: number;
   y: number;
@@ -282,7 +346,7 @@ export interface FinalBattleState {
   active: boolean;
   started: boolean;
   defeated: boolean;
-  bossType?: 'ghast_king' | 'doctor_doom' | 'white_orc';
+  bossType?: 'ghast_king' | 'doctor_doom' | 'white_orc' | 'king_kong';
   bossX: number;
   bossY: number;
   bossBaseY: number;
@@ -396,6 +460,7 @@ export interface HudSnapshot {
   poweredUp: boolean;
   pickaxeUses: number;
   slimeBoostTimer: number;
+  dkHammerTimer?: number;
   collectedLetters: Record<LetterKey, boolean>;
   is3DMode: boolean;
   viewMode3D: 'first-person' | 'third-person';
@@ -410,7 +475,7 @@ export interface HudSnapshot {
   forkliftHasChest: boolean;
   bossBattle: {
     active: boolean;
-    bossType?: 'ghast_king' | 'doctor_doom' | 'white_orc';
+    bossType?: 'ghast_king' | 'doctor_doom' | 'white_orc' | 'king_kong';
     hp: number;
     maxHp: number;
     defeated: boolean;

@@ -2,9 +2,17 @@ import {
   BUTTON_3D_COL,
   BUTTON_3D_ROW,
   DiamondItem,
+  DkConveyor,
+  DkHammerItem,
+  DkLadder,
+  DkRivet,
+  DkSpring,
+  DkSurpriseItem,
   EnemyEntity,
   GhastBoss,
   LEVEL3_ROWS,
+  LEVEL4_COLS,
+  LEVEL4_ROWS,
   LEVEL_COLS,
   LEVEL_ROWS,
   LetterItem,
@@ -48,6 +56,12 @@ export interface BuiltLevel {
   ghastBoss: GhastBoss | null;
   threeDButton: ThreeDButton | null;
   return2DPortal: Return2DPortal | null;
+  dkLadders: DkLadder[];
+  dkConveyors: DkConveyor[];
+  dkSprings: DkSpring[];
+  dkHammers: DkHammerItem[];
+  dkRivets: DkRivet[];
+  dkSurprises: DkSurpriseItem[];
 }
 
 let nextEnemyId = 1;
@@ -75,9 +89,11 @@ export function createEnemy(
 }
 
 export function buildLevelData(levelNum: number): BuiltLevel {
-  const numRows = levelNum === 3 ? LEVEL3_ROWS : LEVEL_ROWS;
+  const numRows =
+    levelNum === 4 ? LEVEL4_ROWS : levelNum === 3 ? LEVEL3_ROWS : LEVEL_ROWS;
+  const numCols = levelNum === 4 ? LEVEL4_COLS : LEVEL_COLS;
   const grid: number[][] = Array.from({ length: numRows }, () =>
-    Array(LEVEL_COLS).fill(0),
+    Array(numCols).fill(0),
   );
   const letterBlockMap: Record<string, LetterKey> = {};
   const initialLetterItems: LetterItem[] = [];
@@ -96,10 +112,16 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   let ghastBoss: GhastBoss | null = null;
   let threeDButton: ThreeDButton | null = null;
   let return2DPortal: Return2DPortal | null = null;
+  const dkLadders: DkLadder[] = [];
+  const dkConveyors: DkConveyor[] = [];
+  const dkSprings: DkSpring[] = [];
+  const dkHammers: DkHammerItem[] = [];
+  const dkRivets: DkRivet[] = [];
+  const dkSurprises: DkSurpriseItem[] = [];
 
   if (levelNum === 3) {
     // Wereld 3: voortdurend schuin omhoog over de Mistbergen (row 48 -> row 11)
-    for (let c = 0; c < LEVEL_COLS; c++) {
+    for (let c = 0; c < numCols; c++) {
       const isChasm = (c >= 54 && c <= 57) || (c >= 116 && c <= 119);
       if (isChasm) continue;
       const surf = getLevel3SurfaceRow(c);
@@ -107,6 +129,16 @@ export function buildLevelData(levelNum: number): BuiltLevel {
       for (let r = surf + 1; r < numRows; r++) {
         grid[r][c] = r <= surf + 2 ? 2 : 3;
       }
+    }
+  } else if (levelNum === 4) {
+    // Wereld 4: Donkey Kong Steigertoren (3 beeldschermen hoog = 45 rijen, 44 kolommen breed)
+    for (let r = 1; r < numRows; r++) {
+      grid[r][0] = 3;
+      grid[r][numCols - 1] = 3;
+    }
+    for (let c = 0; c < numCols; c++) {
+      grid[43][c] = 2;
+      grid[44][c] = 3;
     }
   } else {
     const pits =
@@ -124,7 +156,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     const isPit = (col: number) =>
       pits.some(([start, end]) => col >= start && col <= end);
 
-    for (let c = 0; c < LEVEL_COLS; c++) {
+    for (let c = 0; c < numCols; c++) {
       if (!isPit(c)) {
         grid[13][c] = 1;
         grid[14][c] = 2;
@@ -133,7 +165,7 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   }
 
   const setBlock = (c: number, r: number, type: number) => {
-    if (r >= 0 && r < numRows && c >= 0 && c < LEVEL_COLS) {
+    if (r >= 0 && r < numRows && c >= 0 && c < numCols) {
       grid[r][c] = type;
     }
   };
@@ -866,6 +898,215 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     setBlock(180, 5, 10);
     setBlock(182, 5, 10);
     setBlock(180, 7, 6);
+  } else if (levelNum === 4) {
+    // =========================================================================
+    // WERELD 4: DONKEY KONG STEIGERTOREN (3 BEELDSCHERMEN HOOG, 3 VERDIEPINGEN)
+    // =========================================================================
+    const fillGirder = (cStart: number, cEnd: number, row: number, tile = 1) => {
+      for (let c = cStart; c <= cEnd; c++) {
+        setBlock(c, row, tile);
+      }
+    };
+    let nextLadderId = 1;
+    const addLadder = (
+      col: number,
+      topRow: number,
+      bottomRow: number,
+      golden = false,
+    ) => {
+      dkLadders.push({ id: nextLadderId++, col, topRow, bottomRow, golden });
+    };
+    let nextSpringId = 1;
+    const addSpring = (col: number, row: number) => {
+      dkSprings.push({ id: nextSpringId++, col, row, bounceAnim: 0 });
+    };
+    let nextHammerId = 1;
+    const addHammer = (col: number, row: number) => {
+      dkHammers.push({
+        id: nextHammerId++,
+        x: col * TILE + 4,
+        y: row * TILE + 4,
+        collected: false,
+        bobOffset: col * 0.6,
+      });
+    };
+    let nextSurpriseId = 1;
+    const addSurprise = (
+      kind: DkSurpriseItem['kind'],
+      col: number,
+      row: number,
+    ) => {
+      dkSurprises.push({
+        id: nextSurpriseId++,
+        kind,
+        x: col * TILE + 4,
+        y: row * TILE + 4,
+        collected: false,
+        bobOffset: col * 0.5,
+      });
+    };
+
+    // --- VERDIEPING 1 (Onderste Scherm: rijen 30..42) ---
+    fillGirder(1, 42, 42, 1); // Begane grond
+    fillGirder(2, 39, 38, 1); // Steiger 1 (open rechts 40..42)
+    fillGirder(4, 41, 34, 1); // Steiger 2 (open links 1..3)
+    fillGirder(2, 39, 30, 1); // Steiger 3 (open rechts 40..42)
+
+    // Ladders Verdieping 1
+    addLadder(38, 38, 42);
+    addLadder(16, 38, 42);
+    addLadder(6, 34, 38);
+    addLadder(27, 34, 38);
+    addLadder(37, 30, 34);
+    addLadder(14, 30, 34);
+
+    // Verrassingen & Items Verdieping 1
+    addHammer(29, 41); // Super-Hamer #1
+    addSpring(41, 41); // Lanceert recht omhoog langs de rechter rand naar rij 38!
+    addSpring(41, 33); // Lanceert omhoog naar rij 30!
+    setBlock(11, 39, 5);
+    setBlock(12, 39, 6);
+    setBlock(13, 39, 5);
+    addFloatingLetter(12, 37, 'B', true); // Letter B boven het vraagteken-balkon
+    addSurprise('mystery_box', 32, 37);
+    addSurprise('umbrella', 11, 33);
+    addSurprise('banana', 28, 29);
+    addChicken(14, 11, 18, 42);
+    enemies.push(createEnemy('creeper', 23 * TILE, 40 * TILE));
+    enemies.push(createEnemy('slime', 21 * TILE, 32 * TILE));
+    for (const [dc, dr] of [
+      [8, 41],
+      [21, 41],
+      [35, 41],
+      [10, 37],
+      [24, 37],
+      [18, 33],
+      [33, 33],
+      [9, 29],
+      [22, 29],
+    ]) {
+      addDiamond(dc, dr);
+    }
+
+    // --- VERDIEPING 2 (Middelste Scherm: rijen 18..29 — Lopende Banden & Veren) ---
+    fillGirder(4, 41, 26, 1); // Steiger 4 (open links 1..3)
+    fillGirder(2, 39, 22, 1); // Steiger 5 (open rechts 40..42)
+    fillGirder(4, 41, 18, 1); // Steiger 6 (open links 1..3)
+
+    // Lopende Banden
+    dkConveyors.push({
+      id: 1,
+      colStart: 12,
+      colEnd: 33,
+      row: 26,
+      dir: -1,
+      speed: 1.45,
+    });
+    dkConveyors.push({
+      id: 2,
+      colStart: 9,
+      colEnd: 29,
+      row: 22,
+      dir: 1,
+      speed: 1.55,
+    });
+
+    // Ladders Verdieping 2
+    addLadder(6, 26, 30);
+    addLadder(24, 26, 30);
+    addLadder(37, 22, 26);
+    addLadder(18, 22, 26);
+    addLadder(6, 18, 22);
+    addLadder(30, 18, 22);
+
+    // Verrassingen & Items Verdieping 2
+    addSpring(41, 25); // Lanceert recht omhoog naar rij 22!
+    addSpring(41, 17); // Lanceert recht omhoog naar rij 14!
+    addHammer(36, 25); // Super-Hamer #2
+    addFloatingLetter(22, 24, 'E', true);
+    addSurprise('hat', 11, 21);
+    addSurprise('mystery_box', 5, 21);
+    addFloatingLetter(29, 20, 'J', true);
+    addSurprise('crown', 38, 17);
+    enemies.push(createEnemy('creeper', 15 * TILE, 20 * TILE));
+    enemies.push(createEnemy('slime', 25 * TILE, 16 * TILE));
+    setBlock(14, 15, 6);
+    setBlock(15, 15, 13);
+    setBlock(16, 15, 6);
+    for (const [dc, dr] of [
+      [15, 25],
+      [20, 25],
+      [26, 25],
+      [14, 21],
+      [23, 21],
+      [34, 21],
+      [11, 17],
+      [21, 17],
+      [34, 17],
+    ]) {
+      addDiamond(dc, dr);
+    }
+
+    // Geheime Gouden Snel-Ladder via Schakelaar op Verdieping 2
+    redstoneSystems.push({
+      id: 'l4_secret_ladder',
+      kind: 'bridge_and_door',
+      label: '⚡ GOUDEN LIFT-LADDER',
+      leverCol: 14,
+      leverRow: 17,
+      activated: false,
+      wireCols: [14, 15, 16, 17, 18, 19, 20, 21, 22],
+      wireRow: 18,
+      bridgeCols: [22],
+      bridgeRow: 14,
+      doorCol: 22,
+      doorTopRow: 15,
+      doorBottomRow: 17,
+    });
+    addLadder(22, 14, 18, true);
+
+    // --- VERDIEPING 3 (Bovenste Scherm: rijen 3..14 — Koning Kong Top Arena) ---
+    fillGirder(2, 39, 14, 1); // Top-entree met Herstelpunt & Super-Hamer
+    fillGirder(4, 39, 10, 1); // Onder-Arena voor het Boss Gevecht
+    fillGirder(8, 35, 6, 17); // Gouden / Stalen Troonbrug van Koning Kong!
+    fillGirder(18, 25, 3, 17); // Hoogste Kroonbalkon met Isa/Luigi!
+
+    // Ladders Verdieping 3
+    addLadder(37, 14, 18);
+    addLadder(6, 10, 14);
+    addLadder(36, 10, 14);
+    addLadder(10, 6, 10);
+    addLadder(33, 6, 10);
+    addLadder(19, 3, 6, true); // Kroon-ladder naar Isa/Luigi
+
+    // Spring aan linker rand naar rij 10
+    addSpring(2, 13);
+    addHammer(24, 13); // Super-Hamer #3 net voor de baas!
+    addFloatingLetter(16, 12, 'O', true);
+    addSurprise('banana', 21, 9);
+    addSurprise('mystery_box', 12, 9);
+    addPickaxeItem(30, 13, 18);
+    addSlimeballItem(28 * TILE + 6, 12 * TILE + 6, 0);
+
+    // 4 Gouden Klinknagels (Rivets) op de Top Troonbrug (rij 6)
+    dkRivets.push(
+      { id: 1, col: 13, row: 6, popped: false },
+      { id: 2, col: 18, row: 6, popped: false },
+      { id: 3, col: 25, row: 6, popped: false },
+      { id: 4, col: 30, row: 6, popped: false },
+    );
+
+    for (const [dc, dr] of [
+      [10, 13],
+      [20, 13],
+      [33, 13],
+      [15, 9],
+      [27, 9],
+      [15, 5],
+      [28, 5],
+    ]) {
+      addDiamond(dc, dr);
+    }
   }
 
   return {
@@ -884,5 +1125,11 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     ghastBoss,
     threeDButton,
     return2DPortal,
+    dkLadders,
+    dkConveyors,
+    dkSprings,
+    dkHammers,
+    dkRivets,
+    dkSurprises,
   };
 }

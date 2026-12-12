@@ -4,6 +4,13 @@ import {
   BlockBounce,
   ChickenEgg,
   DiamondItem,
+  DkBarrel,
+  DkConveyor,
+  DkHammerItem,
+  DkLadder,
+  DkRivet,
+  DkSpring,
+  DkSurpriseItem,
   EnemyEntity,
   FinalBattleState,
   FireballEntity,
@@ -69,6 +76,14 @@ export interface Render2DState {
   finalBattle: FinalBattleState | null;
   forklift: ForkliftState | null;
   healPoint: HealCheckpoint | null;
+  dkLadders: DkLadder[];
+  dkBarrels: DkBarrel[];
+  dkConveyors: DkConveyor[];
+  dkSprings: DkSpring[];
+  dkHammers: DkHammerItem[];
+  dkRivets: DkRivet[];
+  dkSurprises: DkSurpriseItem[];
+  dkHammerTimer: number;
   slowMoIntensity: number;
   checkpoint: { x: number; y: number; activated: boolean };
   flagGoal: {
@@ -1329,6 +1344,76 @@ export function render2DScene(
     }
   };
 
+  const drawKingKong2D = (
+    gx: number,
+    gy: number,
+    gw: number,
+    gh: number,
+    hitWhite = false,
+  ) => {
+    const cx = gx + gw / 2;
+    const pound = Math.sin(worldTime * 0.22);
+    const armBeat = Math.abs(pound) * 6;
+
+    // Aura & dreigende schaduw
+    ctx.fillStyle = hitWhite ? 'rgba(254, 240, 138, 0.45)' : 'rgba(234, 88, 12, 0.22)';
+    ctx.fillRect(gx - 8, gy - 6, gw + 16, gh + 10);
+
+    // Zware poten
+    ctx.fillStyle = hitWhite ? '#fef08a' : '#451a03';
+    ctx.fillRect(gx + 10, gy + gh - 16, 16, 16);
+    ctx.fillRect(gx + gw - 26, gy + gh - 16, 16, 16);
+
+    // Breed gespierd gorilla-lijf
+    ctx.fillStyle = hitWhite ? '#fde68a' : isLego ? '#3f2e21' : '#57280e';
+    ctx.fillRect(gx + 6, gy + 20, gw - 12, gh - 32);
+    // Lichtere borstplaat
+    ctx.fillStyle = hitWhite ? '#ffffff' : isLego ? '#d97706' : '#a16207';
+    ctx.fillRect(gx + 16, gy + 24, gw - 32, 24);
+    ctx.fillStyle = hitWhite ? '#fef08a' : '#78350f';
+    ctx.fillRect(cx - 2, gy + 26, 4, 20);
+
+    // Grote slaande armen
+    ctx.fillStyle = hitWhite ? '#fef08a' : '#451a03';
+    ctx.fillRect(gx - 6, gy + 22 - armBeat, 14, 34);
+    ctx.fillRect(gx + gw - 8, gy + 22 - (6 - armBeat), 14, 34);
+    // Knokkel-vuisten
+    ctx.fillStyle = hitWhite ? '#ffffff' : '#78350f';
+    ctx.fillRect(gx - 8, gy + 50 - armBeat, 16, 12);
+    ctx.fillRect(gx + gw - 8, gy + 50 - (6 - armBeat), 16, 12);
+
+    // Gorilla kop & gouden arcade-kroon
+    ctx.fillStyle = hitWhite ? '#fef08a' : '#451a03';
+    ctx.fillRect(cx - 18, gy + 2, 36, 24);
+    ctx.fillStyle = hitWhite ? '#ffffff' : '#b45309';
+    ctx.fillRect(cx - 14, gy + 11, 28, 14);
+    // Boze rode ogen
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(cx - 11, gy + 7, 8, 5);
+    ctx.fillRect(cx + 3, gy + 7, 8, 5);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(cx - 8, gy + 8, 4, 3);
+    ctx.fillRect(cx + 5, gy + 8, 4, 3);
+    // Mond met slagtanden
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(cx - 10, gy + 18, 20, 6);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(cx - 8, gy + 18, 3, 4);
+    ctx.fillRect(cx + 5, gy + 18, 3, 4);
+
+    // Kroon bovenop
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(cx - 11, gy - 7, 22, 7);
+    ctx.fillRect(cx - 11, gy - 12, 4, 5);
+    ctx.fillRect(cx - 2, gy - 14, 4, 7);
+    ctx.fillRect(cx + 7, gy - 12, 4, 5);
+
+    ctx.font = '900 11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#facc15';
+    ctx.fillText(isLego ? '🦍 MEGA KONG-BOT' : '🦍 KONING KONG', cx, gy - 20);
+  };
+
   ctx.clearRect(0, 0, logicalWidth, logicalHeight);
   ctx.save();
 
@@ -1349,6 +1434,10 @@ export function render2DScene(
     skyGrad.addColorStop(0.45, '#1e293b');
     skyGrad.addColorStop(0.85, '#334155');
     skyGrad.addColorStop(1, '#475569');
+  } else if (s.level === 4) {
+    skyGrad.addColorStop(0, '#050814');
+    skyGrad.addColorStop(0.5, '#111827');
+    skyGrad.addColorStop(1, '#1e1b4b');
   } else {
     skyGrad.addColorStop(0, '#1e1b4b');
     skyGrad.addColorStop(0.55, '#4c0519');
@@ -1434,6 +1523,15 @@ export function render2DScene(
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(moonX + 6, moonY + 8, 8, 6);
     ctx.fillRect(moonX + 20, moonY + 20, 10, 8);
+  } else if (s.level === 4) {
+    // Arcade sterrenhemel achter de Donkey Kong toren
+    for (let st = 0; st < 28; st++) {
+      const sx = (st * 137 + 31) % logicalWidth;
+      const sy = 16 + ((st * 53) % 240);
+      const twinkle = 0.25 + 0.35 * Math.sin(worldTime * 0.04 + st * 1.3);
+      ctx.fillStyle = `rgba(148, 163, 184, ${twinkle.toFixed(2)})`;
+      ctx.fillRect(sx, sy, st % 4 === 0 ? 3 : 2, st % 4 === 0 ? 3 : 2);
+    }
   } else if (!s.finalBattle || s.finalBattle.sunsetAlpha < 0.5) {
     ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
     ctx.fillRect(sunX - 8, 32, 56, 56);
@@ -1441,7 +1539,40 @@ export function render2DScene(
     ctx.fillRect(sunX, 40, 40, 40);
   }
 
-  if (s.level === 3) {
+  if (s.level === 4) {
+    // Stalen toren-pilaren & arcade verdiepingsborden op de achtergrond
+    const gridCols = s.grid[0]?.length || LEVEL_COLS;
+    for (const pc of [6, 18, 25, 37]) {
+      const px = Math.floor(pc * TILE - cameraX);
+      if (px < -40 || px > logicalWidth + 40) continue;
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+      ctx.fillRect(px + 8, 0, 16, logicalHeight);
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.55)';
+      for (let py = (-(camY % 32) + 32) % 32; py < logicalHeight; py += 32) {
+        ctx.fillRect(px + 10, py + 4, 12, 4);
+      }
+    }
+    const floorSigns = [
+      { row: 40, label: 'VERDIEPING 1 · VATEN-STEIGERS', color: '#fb923c' },
+      { row: 28, label: 'VERDIEPING 2 · LOPENDE BANDEN & VEREN', color: '#38bdf8' },
+      { row: 12, label: 'VERDIEPING 3 · KONING KONG TOP', color: '#facc15' },
+    ];
+    floorSigns.forEach((fs) => {
+      const sy = Math.floor(fs.row * TILE - camY);
+      if (sy < -40 || sy > logicalHeight + 40) return;
+      const sx = Math.floor((gridCols * TILE) / 2 - cameraX);
+      ctx.font = '900 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      const w = ctx.measureText(fs.label).width + 20;
+      ctx.fillRect(sx - w / 2, sy - 14, w, 18);
+      ctx.strokeStyle = fs.color;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx - w / 2, sy - 14, w, 18);
+      ctx.fillStyle = fs.color;
+      ctx.fillText(fs.label, sx, sy - 1);
+    });
+  } else if (s.level === 3) {
     // Rustige parallax Mistbergen met besneeuwde pieken & lichte nevel
     const yParallax = camY * 0.025;
     for (let i = 0; i < 14; i++) {
@@ -1579,9 +1710,10 @@ export function render2DScene(
   }
 
   // 2. Tiles
+  const gridCols = s.grid[0]?.length || LEVEL_COLS;
   const startCol = Math.max(0, Math.floor(cameraX / TILE));
   const endCol = Math.min(
-    LEVEL_COLS - 1,
+    gridCols - 1,
     Math.ceil((cameraX + logicalWidth) / TILE),
   );
   const startRow = Math.max(0, Math.floor(camY / TILE) - 1);
@@ -1594,15 +1726,18 @@ export function render2DScene(
     if (tile === 1) {
       if (s.level === 1) return ['#16a34a', '#86efac'];
       if (s.level === 3) return ['#cbd5e1', '#ffffff'];
+      if (s.level === 4) return ['#dc2626', '#fb923c'];
       return ['#f59e0b', '#fef08a'];
     }
     if (tile === 2) {
       if (s.level === 1) return ['#8b4513', '#b5652d'];
       if (s.level === 3) return ['#475569', '#94a3b8'];
+      if (s.level === 4) return ['#334155', '#64748b'];
       return ['#581c2b', '#9f1239'];
     }
     if (tile === 3) {
       if (s.level === 1 || s.level === 3) return ['#94a3b8', '#e2e8f0'];
+      if (s.level === 4) return ['#1e293b', '#475569'];
       return ['#581c2b', '#9f1239'];
     }
     if (tile === 4) return ['#d99b52', '#f3c68a'];
@@ -1631,41 +1766,75 @@ export function render2DScene(
       const drawX = Math.floor(c * TILE - cameraX);
       const drawY = Math.floor(r * TILE + bounceY - camY);
 
-      let tex: HTMLCanvasElement = textures.stone;
-      if (tile === 1) {
-        tex =
-          s.level === 1
-            ? textures.grass
-            : s.level === 3
-              ? textures.stone
-              : textures.netherrack;
-      } else if (tile === 2) {
-        tex =
-          s.level === 1
-            ? textures.dirt
-            : s.level === 3
+      if (s.level === 4 && (tile === 1 || tile === 17)) {
+        // Klassieke Donkey Kong rode / gouden stalen traliebalken!
+        const isGoldBeam = tile === 17;
+        ctx.fillStyle = isGoldBeam ? '#713f12' : '#450a0a';
+        ctx.fillRect(drawX, drawY, TILE, TILE);
+        ctx.fillStyle = isGoldBeam ? '#eab308' : '#dc2626';
+        ctx.fillRect(drawX, drawY, TILE, 6);
+        ctx.fillRect(drawX, drawY + TILE - 6, TILE, 6);
+        ctx.fillStyle = isGoldBeam ? '#fef08a' : '#fb923c';
+        ctx.fillRect(drawX, drawY + 1, TILE, 2);
+        // Kruis-spanten binnen de stalen balk
+        ctx.strokeStyle = isGoldBeam ? '#ca8a04' : '#ea580c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(drawX + 2, drawY + 6);
+        ctx.lineTo(drawX + TILE - 2, drawY + TILE - 6);
+        ctx.moveTo(drawX + TILE - 2, drawY + 6);
+        ctx.lineTo(drawX + 2, drawY + TILE - 6);
+        ctx.stroke();
+        // Klinknagels
+        ctx.fillStyle = isGoldBeam ? '#fef9c3' : '#fde047';
+        ctx.fillRect(drawX + 4, drawY + 2, 2, 2);
+        ctx.fillRect(drawX + TILE - 6, drawY + 2, 2, 2);
+      } else if (s.level === 4 && (tile === 2 || tile === 3)) {
+        ctx.fillStyle = tile === 2 ? '#1e293b' : '#0f172a';
+        ctx.fillRect(drawX, drawY, TILE, TILE);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(drawX + 1, drawY + 1, TILE - 2, TILE - 2);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(drawX + 4, drawY + 4, 3, 3);
+        ctx.fillRect(drawX + TILE - 7, drawY + 4, 3, 3);
+      } else {
+        let tex: HTMLCanvasElement = textures.stone;
+        if (tile === 1) {
+          tex =
+            s.level === 1
+              ? textures.grass
+              : s.level === 3
+                ? textures.stone
+                : textures.netherrack;
+        } else if (tile === 2) {
+          tex =
+            s.level === 1
+              ? textures.dirt
+              : s.level === 3
+                ? textures.stone
+                : textures.netherBrick;
+        } else if (tile === 3) {
+          tex =
+            s.level === 1 || s.level === 3
               ? textures.stone
               : textures.netherBrick;
-      } else if (tile === 3) {
-        tex =
-          s.level === 1 || s.level === 3
-            ? textures.stone
-            : textures.netherBrick;
-      } else if (tile === 4) tex = textures.planks;
-      else if (tile === 5 || tile === 6) tex = textures.question;
-      else if (tile === 7) tex = textures.emptyBlock;
-      else if (tile === 8) tex = textures.pipeTop;
-      else if (tile === 9) tex = textures.pipeBody;
-      else if (tile === 10) tex = textures.obsidian;
-      else if (tile === 11) tex = textures.letterChest;
-      else if (tile === 12) tex = textures.slimeBlock;
-      else if (tile === 13) tex = textures.tnt;
-      else if (tile === 14) tex = textures.mineableRock;
-      else if (tile === 15) tex = textures.redstoneBlock;
-      else if (tile === 16) tex = textures.superTnt;
-      else if (tile === 17) tex = textures.goldBrick;
+        } else if (tile === 4) tex = textures.planks;
+        else if (tile === 5 || tile === 6) tex = textures.question;
+        else if (tile === 7) tex = textures.emptyBlock;
+        else if (tile === 8) tex = textures.pipeTop;
+        else if (tile === 9) tex = textures.pipeBody;
+        else if (tile === 10) tex = textures.obsidian;
+        else if (tile === 11) tex = textures.letterChest;
+        else if (tile === 12) tex = textures.slimeBlock;
+        else if (tile === 13) tex = textures.tnt;
+        else if (tile === 14) tex = textures.mineableRock;
+        else if (tile === 15) tex = textures.redstoneBlock;
+        else if (tile === 16) tex = textures.superTnt;
+        else if (tile === 17) tex = textures.goldBrick;
 
-      ctx.drawImage(tex, drawX, drawY, TILE, TILE);
+        ctx.drawImage(tex, drawX, drawY, TILE, TILE);
+      }
 
       // Sneeuwkap op bergsteen in Wereld 3
       if (s.level === 3 && tile === 1) {
@@ -2148,7 +2317,128 @@ export function render2DScene(
     }
   }
 
-  // 6. Goal Flagpole & Castle
+  // 2b. Wereld 4 Donkey Kong Ladders, Lopende Banden, Springveren, Klinknagels & Olievat
+  if (s.level === 4) {
+    // Lopende Banden (animated chevrons)
+    s.dkConveyors.forEach((cv) => {
+      const x1 = Math.floor(cv.colStart * TILE - cameraX);
+      const x2 = Math.floor((cv.colEnd + 1) * TILE - cameraX);
+      const y = Math.floor(cv.row * TILE - camY);
+      if (x2 < -40 || x1 > logicalWidth + 40 || y < -40 || y > logicalHeight + 40)
+        return;
+      const w = x2 - x1;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x1, y, w, 10);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(x1, y, w, 3);
+      ctx.fillStyle = '#facc15';
+      const shift = ((worldTime * cv.dir * 1.8) % 20 + 20) % 20;
+      for (let cx = x1 + shift; cx < x2 - 8; cx += 20) {
+        ctx.fillRect(cx, y + 4, 8, 3);
+        ctx.fillText(cv.dir > 0 ? '▸' : '◂', cx + 4, y - 3);
+      }
+    });
+
+    // Flaming Oil Drum (Olievat) links onderaan (col 1.5, row 41)
+    const drumX = Math.floor(1.5 * TILE - cameraX);
+    const drumY = Math.floor(41 * TILE - camY);
+    if (drumX > -60 && drumX < logicalWidth + 60) {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(drumX + 4, drumY + 6, 24, 26);
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillRect(drumX + 3, drumY + 11, 26, 3);
+      ctx.fillRect(drumX + 3, drumY + 23, 26, 3);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 8px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('OIL', drumX + 16, drumY + 20);
+      const fFlick = Math.sin(worldTime * 0.35) * 4;
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(drumX + 6, drumY - 6 + fFlick * 0.4, 20, 12);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(drumX + 10, drumY - 10 - fFlick * 0.3, 12, 12);
+    }
+
+    // Ladders
+    const l4SecretOn = s.redstoneSystems.some(
+      (r) => r.id === 'l4_secret_ladder' && r.activated,
+    );
+    s.dkLadders.forEach((lad) => {
+      const lx = Math.floor(lad.col * TILE - cameraX);
+      if (lx < -40 || lx > logicalWidth + 40) return;
+      const topY = Math.floor(lad.topRow * TILE - camY);
+      const botY = Math.floor(lad.bottomRow * TILE - camY);
+      const lockedGold = Boolean(lad.golden && lad.topRow === 14 && !l4SecretOn);
+      ctx.save();
+      if (lockedGold) ctx.globalAlpha = 0.3;
+      const railCol = lad.golden ? '#facc15' : '#38bdf8';
+      const rungCol = lad.golden ? '#fef08a' : '#bae6fd';
+      ctx.fillStyle = railCol;
+      ctx.fillRect(lx + 5, topY, 4, botY - topY);
+      ctx.fillRect(lx + TILE - 9, topY, 4, botY - topY);
+      ctx.fillStyle = rungCol;
+      for (let ry = topY + 6; ry < botY; ry += 10) {
+        ctx.fillRect(lx + 7, ry, TILE - 14, 3);
+      }
+      ctx.restore();
+    });
+
+    // Springveren (Trampoline Coils)
+    s.dkSprings.forEach((sp) => {
+      const sx = Math.floor(sp.col * TILE - cameraX);
+      const sy = Math.floor(sp.row * TILE - camY);
+      if (sx < -40 || sx > logicalWidth + 40 || sy < -40 || sy > logicalHeight + 40)
+        return;
+      const stretch = sp.bounceAnim > 0 ? Math.sin(sp.bounceAnim * 0.6) * 8 : 0;
+      const topY = sy + 12 - Math.max(0, stretch);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(sx + 4, sy + 27, 24, 5);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx + 8, sy + 27);
+      ctx.lineTo(sx + 24, topY + 10);
+      ctx.lineTo(sx + 8, topY + 6);
+      ctx.lineTo(sx + 24, topY + 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(sx + 3, topY - 2, 26, 7);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(sx + 6, topY - 2, 20, 2);
+    });
+
+    // 4 Gouden Klinknagels (Rivets) op de Boss Troonbrug (row 6)
+    s.dkRivets.forEach((rv) => {
+      const rx = Math.floor(rv.col * TILE - cameraX);
+      const ry = Math.floor(rv.row * TILE - camY);
+      if (rx < -40 || rx > logicalWidth + 40) return;
+      if (!rv.popped) {
+        const glow = 0.6 + Math.sin(worldTime * 0.2 + rv.id) * 0.3;
+        ctx.fillStyle = `rgba(250, 204, 21, ${(glow * 0.4).toFixed(2)})`;
+        ctx.fillRect(rx + 2, ry - 12, 28, 18);
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(rx + 9, ry - 4, 14, 7);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(rx + 6, ry - 8, 20, 5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(rx + 9, ry - 7, 6, 2);
+      } else {
+        ctx.fillStyle = '#090d1a';
+        ctx.fillRect(rx + 10, ry, 12, 6);
+      }
+    });
+  }
+
+  const findSurfaceRow = (col: number): number => {
+    for (let r = 0; r < gridRows; r++) {
+      const t = s.grid[r]?.[col] ?? 0;
+      if (t === 1 || t === 2 || t === 3) return r;
+    }
+    return 13;
+  };
+
+  // 6. Goal Flagpole & Castle (Werelden 1, 2, 3)
+  if (s.level !== 4) {
   const poleX = Math.floor(s.flagGoal.x - cameraX);
   if (poleX >= -340 && poleX <= logicalWidth + 340) {
     const poleTopY = s.flagGoal.topY - camY;
@@ -2246,13 +2536,6 @@ export function render2DScene(
   }
 
   // 6b. Sfeervolle kristallen / lantaarns langs het avonturenpad
-  const findSurfaceRow = (col: number): number => {
-    for (let r = 0; r < gridRows; r++) {
-      const t = s.grid[r]?.[col] ?? 0;
-      if (t === 1 || t === 2 || t === 3) return r;
-    }
-    return 13;
-  };
   const decorCols =
     s.level === 1
       ? [5, 19, 31, 57, 77, 127, 158, 170, 175]
@@ -2280,6 +2563,7 @@ export function render2DScene(
       ctx.fillRect(gx + 13, gy - 18, 6, 4);
     }
   });
+  }
 
   // 7. Diamonds (Minecraft) / Goudgeel Magisch Mysterium (LEGO) & Items
   s.diamonds.forEach((d) => {
@@ -3004,17 +3288,97 @@ export function render2DScene(
     ];
     const allyList = allHeroes.filter((h) => h.id !== s.legoHero);
     const allyCols =
-      s.level === 3 ? [13, 39, 77, 134, 165] : [13, 39, 77, 137, 166];
+      s.level === 4
+        ? [3, 40, 3, 39, 8]
+        : s.level === 3
+          ? [13, 39, 77, 134, 165]
+          : [13, 39, 77, 137, 166];
+    const l4Rows = [42, 34, 22, 14, 10];
     allyList.forEach((ally, idx) => {
       const col = allyCols[idx % allyCols.length];
       const ax = Math.floor(col * TILE - cameraX + 4);
       if (ax < -80 || ax > logicalWidth + 80) return;
-      const surfRow = s.level === 3 ? findSurfaceRow(col) : 13;
+      const surfRow =
+        s.level === 4
+          ? l4Rows[idx % l4Rows.length]
+          : s.level === 3
+            ? findSurfaceRow(col)
+            : 13;
       const ay = Math.floor(
         surfRow * TILE - 30 - Math.abs(Math.sin(worldTime * 0.08 + idx)) * 3 - camY,
       );
       const facingHero: 1 | -1 = s.player.x >= col * TILE ? 1 : -1;
       drawLegoHeroSprite(ctx, worldTime, ax, ay, ally.id, facingHero, 0, false, false, 0, ally.name);
+    });
+  }
+
+  // 9e. Wereld 4 Super-Hamers, Verrassingsitems & Rollende Vaten
+  if (s.level === 4) {
+    s.dkHammers.forEach((hm) => {
+      if (hm.collected) return;
+      const hx = Math.floor(hm.x - cameraX);
+      const bob = Math.sin(worldTime * 0.14 + hm.bobOffset) * 3;
+      const hy = Math.floor(hm.y + bob - camY);
+      if (hx < -40 || hx > logicalWidth + 40) return;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.fillRect(hx - 2, hy - 2, 28, 28);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(hx + 10, hy + 10, 4, 14);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(hx + 2, hy + 1, 20, 11);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(hx + 2, hy + 3, 4, 7);
+      ctx.fillRect(hx + 18, hy + 3, 4, 7);
+    });
+
+    s.dkSurprises.forEach((sp) => {
+      if (sp.collected) return;
+      const sx = Math.floor(sp.x - cameraX);
+      const bob = Math.sin(worldTime * 0.12 + sp.bobOffset) * 3;
+      const sy = Math.floor(sp.y + bob - camY);
+      if (sx < -40 || sx > logicalWidth + 40) return;
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.fillRect(sx - 2, sy - 2, 28, 28);
+      ctx.font = '18px sans-serif';
+      ctx.textAlign = 'center';
+      const icon =
+        sp.kind === 'umbrella'
+          ? '☂️'
+          : sp.kind === 'hat'
+            ? '🎩'
+            : sp.kind === 'crown'
+              ? '👑'
+              : sp.kind === 'banana'
+                ? '🍌'
+                : '🎁';
+      ctx.fillText(icon, sx + 12, sy + 18);
+    });
+
+    s.dkBarrels.forEach((b) => {
+      if (!b.alive) return;
+      const bx = Math.floor(b.x - cameraX);
+      const by = Math.floor(b.y - camY);
+      if (bx < -40 || bx > logicalWidth + 40 || by < -40 || by > logicalHeight + 40)
+        return;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(b.rot);
+      ctx.fillStyle = b.isTnt ? '#dc2626' : '#92400e';
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = b.isTnt ? '#fde047' : '#451a03';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = b.isTnt ? '#fef08a' : '#d97706';
+      ctx.fillRect(-b.r + 3, -4, b.r * 2 - 6, 8);
+      ctx.fillStyle = b.isTnt ? '#111827' : '#78350f';
+      ctx.fillRect(-3, -b.r + 3, 6, b.r * 2 - 6);
+      ctx.restore();
+      if (b.isTnt) {
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(bx - 2, by - b.r - 4, 4, 4);
+      }
     });
   }
 
@@ -3066,6 +3430,24 @@ export function render2DScene(
           p.poweredUp,
           p.swingTimer,
         );
+      }
+
+      // Klassieke Donkey Kong Super-Hamer in de hand wanneer actief!
+      if (s.dkHammerTimer > 0) {
+        const smashWave = Math.sin(worldTime * 0.55);
+        const hPivotX = px + (p.facing > 0 ? p.w + 4 : -4);
+        const hPivotY = py + 14;
+        ctx.save();
+        ctx.translate(hPivotX, hPivotY);
+        ctx.rotate(p.facing * (-0.4 + smashWave * 0.85));
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(-2, -20, 4, 22);
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(-11, -30, 22, 12);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-11, -28, 4, 8);
+        ctx.fillRect(7, -28, 4, 8);
+        ctx.restore();
       }
     }
   }
@@ -3213,14 +3595,15 @@ export function render2DScene(
     }
   }
 
-  // 10c. Eindstrijd (Ghast Koning / Doctor DOOM / Witte Ork!)
+  // 10c. Eindstrijd (Ghast Koning / Doctor DOOM / Witte Ork / Koning Kong!)
   if (s.finalBattle && s.finalBattle.active && s.finalBattle.cutscenePhase !== 'done') {
     const fb = s.finalBattle;
     const isWhiteOrc = fb.bossType === 'white_orc' || s.level === 3;
+    const isKingKong = fb.bossType === 'king_kong' || s.level === 4;
     const ix = Math.floor(fb.isaX - cameraX);
     const iy = Math.floor(fb.isaY - camY);
 
-    if ((!isWhiteOrc || fb.defeated) && ix >= -140 && ix <= logicalWidth + 140) {
+    if ((!isWhiteOrc || isKingKong || fb.defeated) && ix >= -140 && ix <= logicalWidth + 140) {
       const rescueHop =
         fb.cutscenePhase === 'rescue'
           ? -Math.abs(Math.sin(worldTime * 0.22)) * 6
@@ -3300,7 +3683,7 @@ export function render2DScene(
         ctx.fillRect(ix + 9, dy + 9, moodHappy ? 5 : 4, moodHappy ? 2 : 3);
       }
 
-      if (!fb.cageBroken && !isWhiteOrc) {
+      if (!fb.cageBroken && !isWhiteOrc && !isKingKong) {
         const cageX = ix - 8;
         const cageY = iy - 10;
         const cageW = 40;
@@ -3340,17 +3723,19 @@ export function render2DScene(
       }
     }
 
-    // Eindbaas (Ghast Koning / Doctor DOOM / De Witte Ork)
-    if (fb.started && !fb.defeated) {
+    // Eindbaas (Ghast Koning / Doctor DOOM / De Witte Ork / Koning Kong)
+    if (!fb.defeated && (fb.started || isKingKong)) {
       const gx = Math.floor(fb.bossX - cameraX);
       const gy = Math.floor(fb.bossY - camY);
       const gw = fb.bossW;
       const gh = fb.bossH;
 
-      if (gx >= -120 && gx <= logicalWidth + 120) {
+      if (gx >= -120 && gx <= logicalWidth + 120 && gy >= -140 && gy <= logicalHeight + 140) {
         const hitWhite = fb.hitFlash > 0 && Math.floor(fb.hitFlash / 2) % 2 === 0;
 
-        if (isWhiteOrc) {
+        if (isKingKong) {
+          drawKingKong2D(gx, gy, gw, gh, hitWhite);
+        } else if (isWhiteOrc) {
           drawWhiteOrc2D(ctx, worldTime, gx, gy, gw, gh, hitWhite);
         } else if (isLego) {
           drawDoctorDoom2D(gx, gy, gw, gh, hitWhite, true);
@@ -3593,6 +3978,7 @@ export function render2DScene(
   ) {
     const fb = s.finalBattle;
     const isWhiteOrc = fb.bossType === 'white_orc' || s.level === 3;
+    const isKingKong = fb.bossType === 'king_kong' || s.level === 4;
     const ix = Math.floor(fb.isaX - cameraX);
     const iy = Math.floor(fb.isaY - camY);
     if (ix >= -140 && ix <= logicalWidth + 140) {
@@ -3605,7 +3991,7 @@ export function render2DScene(
       const dy = Math.floor(iy + rescueHop);
 
       const badgeY = (fb.cageBroken ? dy : iy - 10) - 22;
-      if (!isWhiteOrc || fb.defeated) {
+      if (!isWhiteOrc || isKingKong || fb.defeated) {
         const badgeW = Math.max(40, ctx.measureText(rescuedName).width + 18);
         const badgeH = 16;
         const badgeX = ix + 12 - badgeW / 2;
@@ -3621,7 +4007,7 @@ export function render2DScene(
       }
 
       let isaBox: { x: number; y: number; w: number } | null = null;
-      if (fb.speechText && (!isWhiteOrc || fb.defeated)) {
+      if (fb.speechText && (!isWhiteOrc || isKingKong || fb.defeated)) {
         ctx.font = 'bold 12px "Courier New", monospace';
         const textW = Math.max(130, ctx.measureText(fb.speechText).width + 22);
         const preferredX = fb.tomSpeechText ? ix - 8 : ix + 16 - textW / 2;
@@ -3690,22 +4076,32 @@ export function render2DScene(
         ctx.font = '900 17px "Courier New", monospace';
         ctx.fillStyle = '#fde047';
         ctx.fillText(
-          isWhiteOrc
-            ? '🏔️ DE WITTE ORK VERSLAGEN! 🏔️'
-            : rescuedIsMario
-              ? `✨ ${getHeroName()} & LUIGI — HELDEN TEAM! ✨`
-              : `✨ ${getHeroName()} & ISA — VOOR ALTIJD SAMEN ✨`,
+          isKingKong
+            ? '🦍 KONING KONG VERSLAGEN! 🦍'
+            : isWhiteOrc
+              ? '🏔️ DE WITTE ORK VERSLAGEN! 🏔️'
+              : rescuedIsMario
+                ? `✨ ${getHeroName()} & LUIGI — HELDEN TEAM! ✨`
+                : `✨ ${getHeroName()} & ISA — VOOR ALTIJD SAMEN ✨`,
           logicalWidth / 2,
           by + 25,
         );
         ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.fillStyle = isWhiteOrc ? '#7dd3fc' : rescuedIsMario ? '#86efac' : '#fbcfe8';
-        ctx.fillText(
-          isWhiteOrc
-            ? '★ MEESTER VAN DE MISTBERGEN ★'
+        ctx.fillStyle = isKingKong
+          ? '#fde047'
+          : isWhiteOrc
+            ? '#7dd3fc'
             : rescuedIsMario
-              ? '★ EEN SUPER MARIO & MINECRAFT OVERWINNING ★'
-              : '♥ EEN HELDHAFTIGE OVERWINNING ♥',
+              ? '#86efac'
+              : '#fbcfe8';
+        ctx.fillText(
+          isKingKong
+            ? '★ KAMPIOEN VAN DE DONKEY KONG TOREN ★'
+            : isWhiteOrc
+              ? '★ MEESTER VAN DE MISTBERGEN ★'
+              : rescuedIsMario
+                ? '★ EEN SUPER MARIO & MINECRAFT OVERWINNING ★'
+                : '♥ EEN HELDHAFTIGE OVERWINNING ♥',
           logicalWidth / 2,
           by + 44,
         );
