@@ -409,4 +409,16 @@ export class SoundFX {
     this.playTone(340, 'sine', 0.26, 0, 95, 0.14);
     this.playTone(170, 'triangle', 0.28, 0.02, 65, 0.12);
   }
+
+  electricZap() {
+    this.playTone(980, 'sawtooth', 0.055, 0, 420, 0.14);
+    this.playTone(1520, 'square', 0.06, 0.02, 680, 0.11);
+    this.playTone(620, 'triangle', 0.09, 0.05, 1180, 0.12);
+  }
+
+  orcRoar() {
+    this.playTone(115, 'sawtooth', 0.42, 0, 58, 0.24);
+    this.playTone(82, 'square', 0.48, 0.06, 46, 0.2);
+    this.playTone(165, 'sawtooth', 0.28, 0.12, 72, 0.15);
+  }
 }

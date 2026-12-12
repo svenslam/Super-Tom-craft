@@ -4,6 +4,7 @@ import {
   DiamondItem,
   EnemyEntity,
   GhastBoss,
+  LEVEL3_ROWS,
   LEVEL_COLS,
   LEVEL_ROWS,
   LetterItem,
@@ -20,6 +21,16 @@ import {
   TILE,
   ThreeDButton,
 } from './types';
+
+export function getLevel3SurfaceRow(c: number): number {
+  if (c <= 7) return 48;
+  if (c <= 51) return Math.round(48 - ((c - 7) / 45) * 11);
+  if (c <= 60) return 37;
+  if (c <= 113) return Math.round(37 - ((c - 60) / 54) * 15);
+  if (c <= 122) return 22;
+  if (c <= 163) return Math.round(22 - ((c - 122) / 42) * 11);
+  return 11;
+}
 
 export interface BuiltLevel {
   grid: number[][];
@@ -64,7 +75,8 @@ export function createEnemy(
 }
 
 export function buildLevelData(levelNum: number): BuiltLevel {
-  const grid: number[][] = Array.from({ length: LEVEL_ROWS }, () =>
+  const numRows = levelNum === 3 ? LEVEL3_ROWS : LEVEL_ROWS;
+  const grid: number[][] = Array.from({ length: numRows }, () =>
     Array(LEVEL_COLS).fill(0),
   );
   const letterBlockMap: Record<string, LetterKey> = {};
@@ -85,30 +97,43 @@ export function buildLevelData(levelNum: number): BuiltLevel {
   let threeDButton: ThreeDButton | null = null;
   let return2DPortal: Return2DPortal | null = null;
 
-  const pits =
-    levelNum === 1
-      ? [
-          [26, 28],
-          [53, 55],
-          [138, 141],
-        ]
-      : [
-          [22, 27],
-          [48, 51],
-          [134, 138],
-        ];
-  const isPit = (col: number) =>
-    pits.some(([start, end]) => col >= start && col <= end);
+  if (levelNum === 3) {
+    // Wereld 3: voortdurend schuin omhoog over de Mistbergen (row 48 -> row 11)
+    for (let c = 0; c < LEVEL_COLS; c++) {
+      const isChasm = (c >= 54 && c <= 57) || (c >= 116 && c <= 119);
+      if (isChasm) continue;
+      const surf = getLevel3SurfaceRow(c);
+      grid[surf][c] = 1;
+      for (let r = surf + 1; r < numRows; r++) {
+        grid[r][c] = r <= surf + 2 ? 2 : 3;
+      }
+    }
+  } else {
+    const pits =
+      levelNum === 1
+        ? [
+            [26, 28],
+            [53, 55],
+            [138, 141],
+          ]
+        : [
+            [22, 27],
+            [48, 51],
+            [134, 138],
+          ];
+    const isPit = (col: number) =>
+      pits.some(([start, end]) => col >= start && col <= end);
 
-  for (let c = 0; c < LEVEL_COLS; c++) {
-    if (!isPit(c)) {
-      grid[13][c] = 1;
-      grid[14][c] = 2;
+    for (let c = 0; c < LEVEL_COLS; c++) {
+      if (!isPit(c)) {
+        grid[13][c] = 1;
+        grid[14][c] = 2;
+      }
     }
   }
 
   const setBlock = (c: number, r: number, type: number) => {
-    if (r >= 0 && r < LEVEL_ROWS && c >= 0 && c < LEVEL_COLS) {
+    if (r >= 0 && r < numRows && c >= 0 && c < LEVEL_COLS) {
       grid[r][c] = type;
     }
   };
@@ -173,10 +198,10 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     });
   };
 
-  const addPipe = (c: number, height: number) => {
-    const topRow = 13 - height;
+  const addPipe = (c: number, height: number, groundRow = 13) => {
+    const topRow = groundRow - height;
     setBlock(c, topRow, 8);
-    for (let r = topRow + 1; r < 13; r++) {
+    for (let r = topRow + 1; r < groundRow; r++) {
       setBlock(c, r, 9);
     }
   };
@@ -208,12 +233,17 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     });
   };
 
-  const addChicken = (col: number, minCol: number, maxCol: number) => {
+  const addChicken = (
+    col: number,
+    minCol: number,
+    maxCol: number,
+    groundRow = 13,
+  ) => {
     const dir = nextChickenId % 2 === 0 ? -1 : 1;
     chickens.push({
       id: nextChickenId++,
       x: col * TILE,
-      y: 13 * TILE - 22,
+      y: groundRow * TILE - 22,
       vx: dir * 0.65,
       vy: 0,
       minX: minCol * TILE,
@@ -452,9 +482,9 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     addChicken(33, 31.5, 35);
     addChicken(59, 56, 63);
     addChicken(134, 131, 136.5);
-  } else {
+  } else if (levelNum === 2) {
     // =====================================================================
-    // LEVEL 2: DE NETHER SINTERKLAAS-WERELD (+ 3D THIRD-PERSON ZONE!)
+    // LEVEL 2: DE NETHER WERELD & HEFTRUCK-TRAJECT
     // =====================================================================
     addDiamond(6, 12);
     addDiamond(7, 12);
@@ -669,6 +699,173 @@ export function buildLevelData(levelNum: number): BuiltLevel {
     addChicken(8, 5, 12);
     addChicken(72, 69, 76);
     addChicken(148, 146, 150.5);
+  } else if (levelNum === 3) {
+    // =====================================================================
+    // LEVEL 3: DE MISTBERGEN (SCHUIN OMHOOG NAAR DE WITTE ORK / AZOG)
+    // =====================================================================
+    const surf = (c: number) => getLevel3SurfaceRow(c);
+
+    addPickaxeItem(5, surf(5) - 1, 20);
+    addDiamond(6, surf(6) - 1);
+    addDiamond(7, surf(7) - 1);
+
+    // Eerste schuine bergklim (cols 8..53)
+    for (const c of [11, 14, 18, 22, 26, 36, 40, 44, 48]) {
+      addDiamond(c, surf(c) - 1);
+    }
+    addChicken(16, 13, 19, surf(16));
+    enemies.push(createEnemy('creeper', 19 * TILE, (surf(19) - 2) * TILE));
+    addSwampBlock(21, surf(21) - 1, 1);
+
+    // Letter B op bergplatform
+    const bRow = surf(29) - 3;
+    setBlock(27, bRow, 3);
+    setBlock(28, bRow, 6);
+    setLetterBlock(29, bRow, 'B');
+    setBlock(30, bRow, 4);
+    setBlock(31, bRow, 3);
+
+    enemies.push(createEnemy('slime', 34 * TILE, (surf(34) - 2) * TILE));
+    setBlock(38, surf(38) - 3, 13);
+    setBlock(39, surf(39) - 3, 14);
+    setBlock(40, surf(40) - 3, 4);
+    enemies.push(createEnemy('creeper', 46 * TILE, (surf(46) - 2) * TILE));
+
+    // REDSTONE / BLAUWE SCHAKELAAR #1: Dubbele activatie bij bergkloof (cols 54..57, row 37)
+    setBlock(49, 34, 3);
+    for (let c = 50; c <= 53; c++) {
+      setBlock(c, 32, 3);
+    }
+    addDiamond(50, 31);
+    addDiamond(51, 31);
+    redstoneSystems.push({
+      id: 'l3_bridge1',
+      kind: 'bridge_and_door',
+      label: '⚡ 1: BENEDEN',
+      leverCol: 52,
+      leverRow: 36,
+      activated: false,
+      lever1Activated: false,
+      lever2Col: 52,
+      lever2Row: 31,
+      lever2Label: '⚡ 2: HOGEROP',
+      lever2Activated: false,
+      wireCols: [52, 53],
+      wireRow: 37,
+      bridgeCols: [54, 55, 56, 57],
+      bridgeRow: 37,
+      doorCol: 59,
+      doorTopRow: 32,
+      doorBottomRow: 36,
+    });
+    for (let r = 32; r <= 36; r++) setBlock(59, r, 15);
+    setBlock(58, 31, 10);
+    setBlock(59, 31, 10);
+    setBlock(60, 31, 10);
+
+    // Tweede schuine bergklim (cols 61..115)
+    for (const c of [64, 68, 78, 82, 86, 94, 98, 108]) {
+      addDiamond(c, surf(c) - 1);
+    }
+    addChicken(66, 63, 69, surf(66));
+    enemies.push(createEnemy('slime', 69 * TILE, (surf(69) - 2) * TILE));
+
+    // Letter E op houten bergbrug
+    const eRow = surf(74) - 3;
+    for (let c = 72; c <= 76; c++) {
+      setBlock(c, eRow, c === 72 || c === 76 ? 3 : 4);
+    }
+    setLetterBlock(74, eRow, 'E');
+    addSlimeballItem(73 * TILE + 6, (eRow - 1) * TILE + 6, 0);
+
+    addPickaxeItem(84, surf(84) - 1, 20);
+    setBlock(86, surf(86) - 3, 4);
+    setBlock(87, surf(87) - 3, 4);
+    for (let r = surf(88) - 5; r <= surf(88) - 1; r++) {
+      setBlock(88, r, 14);
+    }
+    addSwampBlock(90, surf(90) - 1, -1);
+    setBlock(93, surf(93) - 3, 13);
+    setBlock(94, surf(94) - 3, 16);
+    setBlock(95, surf(95) - 3, 14);
+    enemies.push(createEnemy('creeper', 99 * TILE, (surf(99) - 2) * TILE));
+
+    // Letter J zwevend langs de steile bergrug
+    addFloatingLetter(104, surf(104) - 2, 'J', true);
+    enemies.push(createEnemy('slime', 111 * TILE, (surf(111) - 2) * TILE));
+
+    // REDSTONE / BLAUWE SCHAKELAAR #2: Hoge Bergkloof (cols 116..119, row 22)
+    redstoneSystems.push({
+      id: 'l3_bridge2',
+      kind: 'bridge_and_door',
+      label: '⚡ BERGBRUG',
+      leverCol: 114,
+      leverRow: 21,
+      activated: false,
+      wireCols: [114, 115],
+      wireRow: 22,
+      bridgeCols: [116, 117, 118, 119],
+      bridgeRow: 22,
+      doorCol: 121,
+      doorTopRow: 17,
+      doorBottomRow: 21,
+    });
+    for (let r = 17; r <= 21; r++) setBlock(121, r, 15);
+    setBlock(120, 16, 10);
+    setBlock(121, 16, 10);
+    setBlock(122, 16, 10);
+
+    // Derde schuine bergklim naar de top (cols 123..163)
+    setBlock(125, surf(125) - 3, 6);
+    for (const c of [126, 130, 134, 138, 142, 152, 156]) {
+      addDiamond(c, surf(c) - 1);
+    }
+    addChicken(130, 127, 133, surf(130));
+    enemies.push(createEnemy('creeper', 135 * TILE, (surf(135) - 2) * TILE));
+
+    // Letter O voor de bergpoort
+    const oRow = surf(146) - 3;
+    for (let c = 144; c <= 148; c++) {
+      setBlock(c, oRow, c === 144 || c === 148 ? 3 : 4);
+    }
+    setLetterBlock(146, oRow, 'O');
+    addSlimeballItem(147 * TILE + 6, (oRow - 1) * TILE + 6, 0);
+    enemies.push(createEnemy('slime', 150 * TILE, (surf(150) - 2) * TILE));
+
+    // Bergpoort voor het Top-plateau (kolom 159)
+    const gateGround = surf(159);
+    redstoneSystems.push({
+      id: 'l3_summit_gate',
+      kind: 'castle_gate',
+      label: '⚡ BERGPOORT',
+      leverCol: 156,
+      leverRow: surf(156) - 1,
+      activated: false,
+      wireCols: [156, 157, 158],
+      wireRow: surf(156),
+      bridgeCols: [],
+      bridgeRow: surf(156),
+      doorCol: 159,
+      doorTopRow: gateGround - 5,
+      doorBottomRow: gateGround - 1,
+    });
+    for (let r = gateGround - 5; r <= gateGround - 1; r++) {
+      setBlock(159, r, 15);
+    }
+    setBlock(158, gateGround - 6, 10);
+    setBlock(159, gateGround - 6, 10);
+    setBlock(160, gateGround - 6, 10);
+
+    // Bergtop Vesting aan de rechterkant van de Witte Ork arena (cols 178..182, surf=11)
+    for (let c = 178; c <= 182; c++) {
+      for (let r = 6; r <= 10; r++) {
+        setBlock(c, r, 10);
+      }
+    }
+    setBlock(178, 5, 10);
+    setBlock(180, 5, 10);
+    setBlock(182, 5, 10);
+    setBlock(180, 7, 6);
   }
 
   return {

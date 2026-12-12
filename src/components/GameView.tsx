@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { buildLevelData } from '../game/levels';
-import { get3DButtonScreenRect, render2DScene } from '../game/renderer2d';
+import { buildLevelData, getLevel3SurfaceRow } from '../game/levels';
+import {
+  get3DButtonScreenRect,
+  render2DScene,
+  renderCharacterPreviewCanvas,
+} from '../game/renderer2d';
 import { SoundFX } from '../game/sound';
 import { ThreeWorldRenderer } from '../game/threeWorld';
 import {
@@ -111,11 +115,11 @@ const CHARACTER_OPTIONS: Array<{
     id: 'sven',
     name: 'Sven',
     shortName: 'SVEN',
-    role: '2× Groot · Vuisten',
-    weaponLabel: 'VUISTEN 2×',
-    weaponEmoji: '👊',
-    accent: 'border-[#ea580c] bg-[#ffedd5]',
-    swatch: '#f97316',
+    role: 'Elektricien · Elektriciteit',
+    weaponLabel: 'ELEKTRICITEIT',
+    weaponEmoji: '⚡',
+    accent: 'border-[#0284c7] bg-[#e0f2fe]',
+    swatch: '#facc15',
   },
 ];
 
@@ -134,11 +138,14 @@ const LEGO_HERO_OPTIONS: Array<{
   { id: 'doctor_strange', name: 'Doctor Strange', shortName: 'DR. STRANGE', accent: 'border-[#7c2d12] bg-[#ffedd5]', swatch: '#b91c1c' },
 ];
 
-const HIGHSCORE_STORAGE_KEY = 'super_tom_craft_highscores_v1';
+const HIGHSCORE_STORAGE_KEY = 'super_mand_craft_highscores_v1';
+const LEGACY_HIGHSCORE_STORAGE_KEY = 'super_tom_craft_highscores_v1';
 
 function loadHighScores(): HighScoreEntry[] {
   try {
-    const raw = window.localStorage.getItem(HIGHSCORE_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(HIGHSCORE_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_HIGHSCORE_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -160,7 +167,7 @@ function loadHighScores(): HighScoreEntry[] {
           name: item.name.slice(0, 18),
           score: Math.floor(item.score),
           theme: item.theme === 'lego' ? 'lego' : 'minecraft',
-          level: item.level === 2 ? 2 : 1,
+          level: item.level === 3 ? 3 : item.level === 2 ? 2 : 1,
           createdAt:
             typeof item.createdAt === 'string'
               ? item.createdAt
@@ -190,6 +197,35 @@ function qualifiesForTop3(score: number, list: HighScoreEntry[]): boolean {
   if (list.length < 3) return true;
   return score > list[2].score;
 }
+
+const CharacterSpritePreview: React.FC<{
+  theme: GameTheme;
+  playerCharacter: PlayableCharacterId;
+  legoHero: LegoHeroId;
+  size?: number;
+  className?: string;
+}> = ({ theme, playerCharacter, legoHero, size = 40, className = '' }) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    renderCharacterPreviewCanvas(canvas, {
+      theme,
+      playerCharacter,
+      legoHero,
+      worldTime: 18,
+    });
+  }, [theme, playerCharacter, legoHero]);
+  return (
+    <canvas
+      ref={ref}
+      width={size}
+      height={size}
+      className={className}
+      style={{ imageRendering: 'pixelated' }}
+    />
+  );
+};
 
 export const GameView: React.FC = () => {
   const canvas2DRef = useRef<HTMLCanvasElement | null>(null);
@@ -228,6 +264,7 @@ export const GameView: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [transitionFlash, setTransitionFlash] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [startWorld, setStartWorld] = useState<1 | 2 | 3>(1);
   const [highScores, setHighScores] = useState<HighScoreEntry[]>(() =>
     loadHighScores(),
   );
@@ -270,7 +307,7 @@ export const GameView: React.FC = () => {
   }, [hud.is3DMode]);
 
   const actionsRef = useRef<{
-    startNewGame: () => void;
+    startNewGame: (worldNum?: 1 | 2 | 3) => void;
     goToMenu: () => void;
     setTheme: (theme: GameTheme) => void;
     setLegoHero: (hero: LegoHeroId) => void;
@@ -322,6 +359,7 @@ export const GameView: React.FC = () => {
     let slimeballCount = 0;
     let lives = 3;
     let cameraX = 0;
+    let cameraY = 0;
     let worldTime = 0;
     let screenShake = 0;
     let is3DMode = false;
@@ -382,6 +420,7 @@ export const GameView: React.FC = () => {
     let slowMoFactor = 1;
     let slowMoStepAcc = 0;
     let slowMoSoundCooldown = 0;
+    let svenZapCooldown = 0;
 
     const checkpoint = {
       x: 78 * TILE,
@@ -509,11 +548,12 @@ export const GameView: React.FC = () => {
               hp: finalBattle.hp,
               maxHp: finalBattle.maxHp,
               defeated: finalBattle.defeated,
+              bossType: finalBattle.bossType,
             }
           : null,
         cinemaMode: Boolean(
           state === GAME_STATE.VICTORY_SLIDE &&
-            currentLevel === 2 &&
+            (currentLevel === 2 || currentLevel === 3) &&
             finalBattle &&
             finalBattle.cutscenePhase !== 'none' &&
             finalBattle.cutscenePhase !== 'done',
@@ -556,12 +596,16 @@ export const GameView: React.FC = () => {
       blockBounces = [];
       screenShake = 0;
 
-      checkpoint.x = 78 * TILE;
-      checkpoint.y = 11 * TILE;
+      checkpoint.x = levelNum === 3 ? 82 * TILE : 78 * TILE;
+      checkpoint.y =
+        levelNum === 3 ? (getLevel3SurfaceRow(82) - 2) * TILE : 11 * TILE;
       checkpoint.activated = false;
       flagGoal.reached = false;
       flagGoal.warningTimer = 0;
+      flagGoal.topY = levelNum === 3 ? 2 * TILE : 3 * TILE;
+      flagGoal.bottomY = levelNum === 3 ? 11 * TILE : 13 * TILE;
       flagGoal.flagY = flagGoal.topY + 8;
+      castleDoor.y = levelNum === 3 ? 8 * TILE : 10 * TILE;
 
       if (levelNum === 1) {
         isaCutscene = {
@@ -582,12 +626,44 @@ export const GameView: React.FC = () => {
           portalOpen: 0,
         };
         finalBattle = null;
+      } else if (levelNum === 3) {
+        isaCutscene = null;
+        finalBattle = {
+          active: true,
+          started: false,
+          defeated: false,
+          bossType: 'white_orc',
+          bossX: 174 * TILE,
+          bossY: 11 * TILE - 74,
+          bossBaseY: 11 * TILE - 74,
+          bossVy: 0,
+          bossW: 64,
+          bossH: 74,
+          hp: 6,
+          maxHp: 6,
+          hitFlash: 0,
+          shootTimer: 75,
+          phaseAngle: 0,
+          isaX: (CASTLE_DOOR_COL + 0.5) * TILE,
+          isaY: 11 * TILE - 30,
+          cageBroken: true,
+          firePowerUnlocked: false,
+          fireCooldown: 0,
+          skyHeroGlow: 0,
+          sunsetAlpha: 0,
+          cinemaBars: 0,
+          cutscenePhase: 'none',
+          cutsceneTimer: 0,
+          speechText: null,
+          tomSpeechText: null,
+        };
       } else {
         isaCutscene = null;
         finalBattle = {
           active: true,
           started: false,
           defeated: false,
+          bossType: theme === 'lego' ? 'doctor_doom' : 'ghast_king',
           bossX: 176.5 * TILE,
           bossY: 5.0 * TILE,
           bossBaseY: 5.0 * TILE,
@@ -643,6 +719,14 @@ export const GameView: React.FC = () => {
           activated: false,
           pulseTimer: 0,
         };
+      } else if (levelNum === 3) {
+        forklift = null;
+        healPoint = {
+          col: 161,
+          row: getLevel3SurfaceRow(161) - 1,
+          activated: false,
+          pulseTimer: 0,
+        };
       } else {
         forklift = null;
         healPoint = null;
@@ -650,10 +734,27 @@ export const GameView: React.FC = () => {
       bossCheckpointReached = false;
     };
 
+    const getGridRows = () => grid.length || LEVEL_ROWS;
+
+    const getSmoothLevel3SurfaceY = (worldX: number) => {
+      const c = Math.max(0, Math.min(LEVEL_COLS, worldX / TILE));
+      let row = 11;
+      if (c <= 7) row = 48;
+      else if (c <= 51) row = 48 - ((c - 7) / 45) * 11;
+      else if (c <= 60) row = 37;
+      else if (c <= 113) row = 37 - ((c - 60) / 54) * 15;
+      else if (c <= 122) row = 22;
+      else if (c <= 163) row = 22 - ((c - 122) / 42) * 11;
+      return row * TILE;
+    };
+
     const resetPlayerToSpawn = () => {
       if (checkpoint.activated) {
         player.x = checkpoint.x;
         player.y = checkpoint.y - 16;
+      } else if (currentLevel === 3) {
+        player.x = 3 * TILE;
+        player.y = getLevel3SurfaceRow(3) * TILE - player.h;
       } else {
         player.x = 3 * TILE;
         player.y = 10 * TILE;
@@ -678,6 +779,16 @@ export const GameView: React.FC = () => {
         forklift.flowers = [];
       }
       cameraX = Math.max(0, player.x - logicalWidth * 0.35);
+      if (currentLevel === 3) {
+        const maxCamY = Math.max(0, getGridRows() * TILE - logicalHeight);
+        const slopeGroundY = getSmoothLevel3SurfaceY(player.x + player.w / 2);
+        cameraY = Math.max(
+          0,
+          Math.min(maxCamY, slopeGroundY - logicalHeight * 0.72),
+        );
+      } else {
+        cameraY = 0;
+      }
     };
 
     const toggle3DMode = (forceValue?: boolean) => {
@@ -723,6 +834,7 @@ export const GameView: React.FC = () => {
       is3DUnlocked = false;
       button3DCooldown = 0;
       portal2DCooldown = 0;
+      svenZapCooldown = 0;
       transitionAlpha = 1;
       if (!keepStats) {
         score = 0;
@@ -731,12 +843,11 @@ export const GameView: React.FC = () => {
         lives = 3;
         player.poweredUp = false;
       }
-      const isSven = isSvenMode();
       player.pickaxeUses = 0;
       player.swingTimer = 0;
       player.slimeBoostTimer = 0;
-      player.w = isSven ? 48 : 24;
-      player.h = isSven ? 60 : 30;
+      player.w = 24;
+      player.h = 30;
       buildLevel(levelNum);
       resetPlayerToSpawn();
       player.invulnTimer = 0;
@@ -745,12 +856,12 @@ export const GameView: React.FC = () => {
       syncHud();
     };
 
-    const startNewGame = () => {
-      startLevel(1, false);
+    const startNewGame = (worldNum: 1 | 2 | 3 = 1) => {
+      startLevel(worldNum, false);
     };
 
     const isSolidTile = (col: number, row: number) => {
-      if (row < 0 || row >= LEVEL_ROWS) return false;
+      if (row < 0 || row >= getGridRows()) return false;
       if (col < 0 || col >= LEVEL_COLS) return true;
       return grid[row][col] !== 0;
     };
@@ -793,7 +904,7 @@ export const GameView: React.FC = () => {
 
       for (
         let r = Math.max(1, centerRow - 7);
-        r <= Math.min(12, centerRow + 4);
+        r <= Math.min(getGridRows() - 2, centerRow + 4);
         r++
       ) {
         for (
@@ -926,7 +1037,7 @@ export const GameView: React.FC = () => {
       if (
         state !== GAME_STATE.PLAYING ||
         is3DMode ||
-        currentLevel !== 2 ||
+        (currentLevel !== 2 && currentLevel !== 3) ||
         !finalBattle?.firePowerUnlocked ||
         finalBattle.defeated ||
         finalBattle.fireCooldown > 0
@@ -934,14 +1045,19 @@ export const GameView: React.FC = () => {
         return;
       }
 
+      const isSven = isSvenMode();
       finalBattle.fireCooldown = 18;
       player.swingTimer = 10;
-      sfx.playerFireball();
+      if (isSven) {
+        sfx.electricZap();
+      } else {
+        sfx.playerFireball();
+      }
 
       const startX = player.x + player.w / 2 + player.facing * 12;
       const startY = player.y + 12;
-      let vx = player.facing * 8.4;
-      let vy = -2.2;
+      let vx = player.facing * (isSven ? 9.6 : 8.4);
+      let vy = isSven ? 0 : -2.2;
 
       if (finalBattle.started && !finalBattle.defeated) {
         const bossCx = finalBattle.bossX + finalBattle.bossW / 2;
@@ -950,7 +1066,7 @@ export const GameView: React.FC = () => {
         const dy = bossCy - startY;
         const dist = Math.hypot(dx, dy);
         if (dist > 10 && Math.sign(dx) === player.facing) {
-          const speed = 8.6;
+          const speed = isSven ? 9.8 : 8.6;
           vx = (dx / dist) * speed;
           vy = (dy / dist) * speed;
         }
@@ -966,9 +1082,10 @@ export const GameView: React.FC = () => {
         r: 9,
         life: 110,
         fromPlayer: true,
+        projectileKind: isSven ? 'electric' : 'fire',
       });
 
-      spawnParticles(startX, startY, '#fde047', 6);
+      spawnParticles(startX, startY, isSven ? '#38bdf8' : '#fde047', 6);
     };
 
     const hitPoisonMushroom = (m: PoisonMushroom) => {
@@ -998,28 +1115,6 @@ export const GameView: React.FC = () => {
 
     const hasTomMagicHoe = () => theme === 'minecraft' || legoHero === 'tom';
 
-    const SVEN_BREAKABLE_TILES = new Set([3, 4, 5, 6, 7, 11, 13, 14, 16, 17]);
-
-    const breakTileBySven = (col: number, row: number): boolean => {
-      if (row < 0 || row >= 13 || col < 0 || col >= LEVEL_COLS) return false;
-      const t = grid[row][col];
-      if (!SVEN_BREAKABLE_TILES.has(t)) return false;
-      if (t === 16) {
-        triggerMegaSuperTnt(col, row);
-        return true;
-      }
-      if (t === 5 || t === 6 || t === 11 || t === 13) {
-        handleBlockHit(col, row);
-        grid[row][col] = 0;
-      } else {
-        grid[row][col] = 0;
-        score += t === 14 ? 75 : 50;
-      }
-      spawnParticles(col * TILE + 16, row * TILE + 16, '#fb923c', 10, player.z);
-      spawnParticles(col * TILE + 16, row * TILE + 16, '#fde047', 6, player.z);
-      return true;
-    };
-
     const smashEnemyWithWeapon = (en: EnemyEntity) => {
       en.alive = false;
       score += 150;
@@ -1038,8 +1133,8 @@ export const GameView: React.FC = () => {
         addFloatingText(
           en.x + 14,
           en.y - 12,
-          isSvenMode() ? '👊 BOEM! +150' : '✨ STUK! +150',
-          isSvenMode() ? '#fb923c' : '#86efac',
+          isSvenMode() ? '⚡ ZAP! +150' : '✨ STUK! +150',
+          isSvenMode() ? '#38bdf8' : '#86efac',
         );
         slimeballs.push({
           x: en.x + 4,
@@ -1055,11 +1150,33 @@ export const GameView: React.FC = () => {
       syncHud();
     };
 
+    const fireSvenElectricBolt = () => {
+      if (!isSvenMode() || svenZapCooldown > 0 || is3DMode) return;
+      svenZapCooldown = 14;
+      sfx.electricZap();
+      const bx = player.x + player.w / 2 + player.facing * 14;
+      const by = player.y + 13;
+      fireballs.push({
+        id: nextFireballId++,
+        x: bx,
+        y: by,
+        z: 0,
+        vx: player.facing * 9.5,
+        vy: 0,
+        r: 8,
+        life: 52,
+        fromPlayer: true,
+        projectileKind: 'electric',
+      });
+      spawnParticles(bx, by, '#38bdf8', 6);
+      spawnParticles(bx, by, '#facc15', 4);
+    };
+
     const usePickaxeOrInteract = () => {
       if (state !== GAME_STATE.PLAYING) return;
       if (
         !is3DMode &&
-        currentLevel === 2 &&
+        (currentLevel === 2 || currentLevel === 3) &&
         finalBattle?.firePowerUnlocked &&
         !finalBattle.defeated
       ) {
@@ -1072,10 +1189,9 @@ export const GameView: React.FC = () => {
       player.swingTimer = 14;
 
       if (tomHoe) {
-        const sparkX =
-          player.x + player.w / 2 + player.facing * (isSven ? 34 : 20);
+        const sparkX = player.x + player.w / 2 + player.facing * 20;
         const sparkColor = isSven
-          ? '#fb923c'
+          ? '#38bdf8'
           : theme === 'minecraft' && playerCharacter === 'isa'
             ? '#f472b6'
             : theme === 'minecraft' && playerCharacter === 'jet'
@@ -1089,7 +1205,7 @@ export const GameView: React.FC = () => {
           sparkX,
           player.y + player.h * 0.45,
           sparkColor,
-          isSven ? 8 : 5,
+          isSven ? 7 : 5,
           player.z,
         );
       }
@@ -1112,9 +1228,9 @@ export const GameView: React.FC = () => {
           const dist = Math.hypot(dx, dz);
           const dot = dx * fwdX + dz * fwdZ;
           if (
-            dist <= (isSven ? 3.2 : 2.65) &&
-            (dot >= -0.35 || dist <= (isSven ? 1.8 : 1.35)) &&
-            Math.abs(pyFeet - (en.y + en.h) / TILE) <= (isSven ? 2.4 : 1.75) &&
+            dist <= 2.65 &&
+            (dot >= -0.35 || dist <= 1.35) &&
+            Math.abs(pyFeet - (en.y + en.h) / TILE) <= 1.75 &&
             dist < bestEnemyDist
           ) {
             bestEnemyDist = dist;
@@ -1123,6 +1239,7 @@ export const GameView: React.FC = () => {
         }
         if (targetEnemy) {
           if (canUseWeapon) {
+            if (isSven) sfx.electricZap();
             smashEnemyWithWeapon(targetEnemy);
             if (!tomHoe && player.pickaxeUses > 0) {
               player.pickaxeUses--;
@@ -1150,9 +1267,9 @@ export const GameView: React.FC = () => {
           const dist = Math.hypot(dx, dz);
           const dot = dx * fwdX + dz * fwdZ;
           if (
-            dist <= (isSven ? 3.0 : 2.45) &&
-            (dot >= -0.35 || dist <= (isSven ? 1.65 : 1.25)) &&
-            Math.abs(pyFeet - (m.row + 1)) <= (isSven ? 2.2 : 1.6) &&
+            dist <= 2.45 &&
+            (dot >= -0.35 || dist <= 1.25) &&
+            Math.abs(pyFeet - (m.row + 1)) <= 1.6 &&
             dist < bestDist
           ) {
             bestDist = dist;
@@ -1162,7 +1279,7 @@ export const GameView: React.FC = () => {
 
         if (targetMushroom) {
           if (canUseWeapon) {
-            if (isSven) targetMushroom.hits = Math.max(targetMushroom.hits, 2);
+            if (isSven) sfx.electricZap();
             hitPoisonMushroom(targetMushroom);
             if (!tomHoe && player.pickaxeUses > 0) {
               player.pickaxeUses--;
@@ -1182,8 +1299,7 @@ export const GameView: React.FC = () => {
 
         // 3. First-Person / Third-Person Ray Step from Eye in look direction!
         const eyeX = (player.x + player.w / 2) / TILE;
-        const eyeY =
-          LEVEL_ROWS - (player.y + player.h) / TILE + (isSven ? 2.25 : 1.38);
+        const eyeY = LEVEL_ROWS - (player.y + player.h) / TILE + 1.38;
         const eyeZ = player.z / TILE;
 
         const cosPitch = Math.cos(player.pitch);
@@ -1193,7 +1309,7 @@ export const GameView: React.FC = () => {
 
         let minedAny = false;
         let hitInteractive = false;
-        const maxStep = isSven ? 3.5 : 2.9;
+        const maxStep = 2.9;
 
         for (let step = 0.4; step <= maxStep; step += 0.2) {
           const rx = eyeX + dirX * step;
@@ -1220,11 +1336,7 @@ export const GameView: React.FC = () => {
           const tile = grid[row][col];
           if (!tile) continue;
 
-          if (isSven && row < 13 && SVEN_BREAKABLE_TILES.has(tile)) {
-            minedAny = breakTileBySven(col, row);
-            screenShake = Math.max(screenShake, 6);
-            break;
-          } else if (tile === 14 || (tile === 4 && row < 13 && tomHoe)) {
+          if (tile === 14 || (tile === 4 && row < 13 && tomHoe)) {
             if (canUseWeapon) {
               grid[row][col] = 0;
               minedAny = true;
@@ -1238,7 +1350,7 @@ export const GameView: React.FC = () => {
               spawnParticles(
                 col * TILE + 16,
                 row * TILE + 16,
-                tomHoe ? '#4ade80' : '#38bdf8',
+                isSven ? '#38bdf8' : tomHoe ? '#4ade80' : '#38bdf8',
                 8,
               );
             } else {
@@ -1266,16 +1378,17 @@ export const GameView: React.FC = () => {
 
         if (minedAny) {
           if (!tomHoe && player.pickaxeUses > 0) player.pickaxeUses--;
-          if (isSven) sfx.breakBlock();
+          if (isSven) sfx.electricZap();
           else sfx.pickaxeMine();
           syncHud();
         } else if (!hitInteractive) {
-          sfx.pickaxeSwing();
+          if (isSven) sfx.electricZap();
+          else sfx.pickaxeSwing();
         }
         return;
       }
 
-      // 2D Mode Weapon / Fist logic
+      // 2D Mode Weapon logic
       if (!canUseWeapon) {
         addFloatingText(
           player.x + 12,
@@ -1293,8 +1406,8 @@ export const GameView: React.FC = () => {
       // 1. Smash monsters (Creepers/Green Goblin, Slimes/Doc Ock) in front of hero!
       let hitEnemy2D: EnemyEntity | null = null;
       let bestEnemyDist2D = Infinity;
-      const enemyMaxReach = isSven ? 86 : 66;
-      const enemyMinBack = isSven ? -24 : -16;
+      const enemyMaxReach = 66;
+      const enemyMinBack = -16;
       for (const en of enemies) {
         if (!en.alive) continue;
         const ex = en.x + en.w / 2;
@@ -1304,7 +1417,7 @@ export const GameView: React.FC = () => {
           player.facing === 1
             ? dx >= enemyMinBack && dx <= enemyMaxReach
             : dx <= -enemyMinBack && dx >= -enemyMaxReach;
-        if (inFront && Math.abs(ey - pCenterY) <= (isSven ? 58 : 44)) {
+        if (inFront && Math.abs(ey - pCenterY) <= 44) {
           if (Math.abs(dx) < bestEnemyDist2D) {
             bestEnemyDist2D = Math.abs(dx);
             hitEnemy2D = en;
@@ -1312,6 +1425,7 @@ export const GameView: React.FC = () => {
         }
       }
       if (hitEnemy2D) {
+        if (isSven) sfx.electricZap();
         smashEnemyWithWeapon(hitEnemy2D);
         if (!tomHoe && player.pickaxeUses > 0) {
           player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
@@ -1325,17 +1439,17 @@ export const GameView: React.FC = () => {
         const gx = ghastBoss.x + ghastBoss.w / 2;
         const gy = ghastBoss.y + ghastBoss.h / 2;
         const dx = gx - pCenterX;
-        const bossReach = isSven ? 94 : 76;
+        const bossReach = 76;
         const inFront =
           player.facing === 1
             ? dx >= -22 && dx <= bossReach
             : dx <= 22 && dx >= -bossReach;
-        if (inFront && Math.abs(gy - pCenterY) <= (isSven ? 78 : 68)) {
-          ghastBoss.hp = Math.max(0, ghastBoss.hp - (isSven ? 2 : 1));
+        if (inFront && Math.abs(gy - pCenterY) <= 68) {
+          ghastBoss.hp = Math.max(0, ghastBoss.hp - 1);
           spawnParticles(
             gx,
             gy,
-            isSven ? '#fb923c' : tomHoe ? '#4ade80' : '#f97316',
+            isSven ? '#38bdf8' : tomHoe ? '#4ade80' : '#f97316',
             18,
           );
           if (ghastBoss.hp <= 0) {
@@ -1352,7 +1466,8 @@ export const GameView: React.FC = () => {
               '#fde047',
             );
           } else {
-            sfx.bossHit();
+            if (isSven) sfx.electricZap();
+            else sfx.bossHit();
             addFloatingText(gx, ghastBoss.y - 12, 'RAAK! NOG 1x SLAAN!', '#4ade80');
           }
           if (!tomHoe && player.pickaxeUses > 0) {
@@ -1366,7 +1481,7 @@ export const GameView: React.FC = () => {
       // 3. Check champignons in 2D mode (lane === 0)
       let hitMushroom2D: PoisonMushroom | null = null;
       let bestDist2D = Infinity;
-      const mushReach = isSven ? 80 : 62;
+      const mushReach = 62;
       for (const m of poisonMushrooms) {
         if (m.destroyed || m.lane !== 0) continue;
         const dx = m.col * TILE + 16 - pCenterX;
@@ -1374,7 +1489,7 @@ export const GameView: React.FC = () => {
           player.facing === 1
             ? dx >= -18 && dx <= mushReach
             : dx <= 18 && dx >= -mushReach;
-        if (inFront && Math.abs(pFeetY - (m.row + 1) * TILE) <= (isSven ? 54 : 38)) {
+        if (inFront && Math.abs(pFeetY - (m.row + 1) * TILE) <= 38) {
           if (Math.abs(dx) < bestDist2D) {
             bestDist2D = Math.abs(dx);
             hitMushroom2D = m;
@@ -1382,7 +1497,7 @@ export const GameView: React.FC = () => {
         }
       }
       if (hitMushroom2D) {
-        if (isSven) hitMushroom2D.hits = Math.max(hitMushroom2D.hits, 2);
+        if (isSven) sfx.electricZap();
         hitPoisonMushroom(hitMushroom2D);
         if (!tomHoe && player.pickaxeUses > 0) {
           player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
@@ -1394,14 +1509,14 @@ export const GameView: React.FC = () => {
       // 4. Playful nudge if hitting a free-moving SwampBlock (keeps moving freely!)
       for (const sb of swampBlocks) {
         const dx = sb.x + sb.w / 2 - pCenterX;
-        const sbReach = isSven ? 74 : 58;
+        const sbReach = 58;
         const inFront =
           player.facing === 1
             ? dx >= -16 && dx <= sbReach
             : dx <= 16 && dx >= -sbReach;
-        if (inFront && Math.abs(sb.y + sb.h / 2 - pCenterY) <= (isSven ? 54 : 40)) {
-          sb.vy = isSven ? -8.5 : -6.2;
-          sb.vx = player.facing * (isSven ? 4.2 : 2.5);
+        if (inFront && Math.abs(sb.y + sb.h / 2 - pCenterY) <= 40) {
+          sb.vy = -6.2;
+          sb.vx = player.facing * 2.5;
           sb.bounceFlash = 10;
           sfx.slimeBounce();
           spawnParticles(sb.x + sb.w / 2, sb.y + sb.h / 2, '#4ade80', 10, sb.z);
@@ -1409,20 +1524,12 @@ export const GameView: React.FC = () => {
         }
       }
 
-      // 5. Break blocks in front of hero (Sven smashes ALL breakable blocks with his fists!)
+      // 5. Break blocks in front of hero
       const candidateCols = Array.from(
-        new Set(
-          isSven
-            ? [
-                Math.floor((pCenterX + player.facing * 26) / TILE),
-                Math.floor((pCenterX + player.facing * 42) / TILE),
-                Math.floor((pCenterX + player.facing * 56) / TILE),
-              ]
-            : [
-                Math.floor((pCenterX + player.facing * 26) / TILE),
-                Math.floor((pCenterX + player.facing * 42) / TILE),
-              ],
-        ),
+        new Set([
+          Math.floor((pCenterX + player.facing * 26) / TILE),
+          Math.floor((pCenterX + player.facing * 42) / TILE),
+        ]),
       );
       const topRow = Math.floor((player.y + 2) / TILE);
       const midRow = Math.floor((player.y + player.h / 2) / TILE);
@@ -1435,28 +1542,16 @@ export const GameView: React.FC = () => {
 
       let minedAny = false;
       let hitInteractive2D = false;
+      const rowsTotal = getGridRows();
       for (const targetCol of candidateCols) {
         if (targetCol < 0 || targetCol >= LEVEL_COLS) continue;
         let touchedCol = false;
         for (const r of rowsToCheck) {
-          if (r < 0 || r >= LEVEL_ROWS) continue;
+          if (r < 0 || r >= rowsTotal) continue;
           const tile = grid[r][targetCol];
           if (!tile) continue;
 
-          if (isSven && r < 13 && SVEN_BREAKABLE_TILES.has(tile)) {
-            if (breakTileBySven(targetCol, r)) {
-              minedAny = true;
-              touchedCol = true;
-              screenShake = Math.max(screenShake, 7);
-              addFloatingText(
-                targetCol * TILE + 16,
-                r * TILE - 8,
-                '👊 KRAAK!',
-                '#fb923c',
-              );
-              if (tile === 16) break;
-            }
-          } else if (tile === 14) {
+          if (tile === 14) {
             grid[r][targetCol] = 0;
             minedAny = true;
             touchedCol = true;
@@ -1470,20 +1565,20 @@ export const GameView: React.FC = () => {
             spawnParticles(
               targetCol * TILE + 16,
               r * TILE + 16,
-              tomHoe ? '#4ade80' : '#38bdf8',
+              isSven ? '#38bdf8' : tomHoe ? '#4ade80' : '#38bdf8',
               8,
             );
             addFloatingText(
               targetCol * TILE + 16,
               r * TILE - 8,
               'GEHAKT! +75',
-              tomHoe ? '#4ade80' : '#38bdf8',
+              isSven ? '#38bdf8' : tomHoe ? '#4ade80' : '#38bdf8',
             );
           } else if (tile === 16) {
             minedAny = true;
             touchedCol = true;
             triggerMegaSuperTnt(targetCol, r);
-          } else if (tile === 4 && r < 13) {
+          } else if (tile === 4 && (currentLevel === 3 || r < 13)) {
             grid[r][targetCol] = 0;
             minedAny = true;
             touchedCol = true;
@@ -1497,14 +1592,14 @@ export const GameView: React.FC = () => {
             spawnParticles(
               targetCol * TILE + 16,
               r * TILE + 16,
-              tomHoe ? '#4ade80' : '#fde047',
+              isSven ? '#38bdf8' : tomHoe ? '#4ade80' : '#fde047',
               6,
             );
             addFloatingText(
               targetCol * TILE + 16,
               r * TILE - 8,
               'STUK! +50',
-              tomHoe ? '#4ade80' : '#fde047',
+              isSven ? '#38bdf8' : tomHoe ? '#4ade80' : '#fde047',
             );
           } else if (tile === 13 || tile === 5 || tile === 6 || tile === 11) {
             handleBlockHit(targetCol, r);
@@ -1513,18 +1608,22 @@ export const GameView: React.FC = () => {
             break;
           }
         }
-        if (touchedCol && !isSven) break;
+        if (touchedCol) break;
       }
 
       if (minedAny) {
         if (!tomHoe && player.pickaxeUses > 0) {
           player.pickaxeUses = Math.max(0, player.pickaxeUses - 1);
         }
-        if (isSven) sfx.breakBlock();
+        if (isSven) sfx.electricZap();
         else sfx.pickaxeMine();
         syncHud();
       } else if (!hitInteractive2D) {
-        sfx.pickaxeSwing();
+        if (isSven) {
+          fireSvenElectricBolt();
+        } else {
+          sfx.pickaxeSwing();
+        }
       }
     };
 
@@ -1607,13 +1706,14 @@ export const GameView: React.FC = () => {
       if (button3DCooldown > 0) button3DCooldown--;
       if (portal2DCooldown > 0) portal2DCooldown--;
       if (slowMoSoundCooldown > 0) slowMoSoundCooldown--;
+      if (svenZapCooldown > 0) svenZapCooldown--;
       if (transitionAlpha < 1) {
         transitionAlpha = Math.min(1, transitionAlpha + 0.025);
       }
 
       if (
         state === GAME_STATE.PLAYING &&
-        currentLevel === 2 &&
+        (currentLevel === 2 || currentLevel === 3) &&
         finalBattle?.started &&
         !finalBattle.defeated &&
         !forklift?.active
@@ -1659,28 +1759,39 @@ export const GameView: React.FC = () => {
 
       const defeatFinalBoss = () => {
         if (!finalBattle || finalBattle.defeated) return;
+        const isWhiteOrc =
+          finalBattle.bossType === 'white_orc' || currentLevel === 3;
         finalBattle.hp = 0;
         finalBattle.defeated = true;
         finalBattle.cutscenePhase = 'boss_explode';
         finalBattle.cutsceneTimer = 0;
-        finalBattle.speechText = isMarioEnding()
-          ? `WAHOO ${activeHeroNameUpper()}!!`
-          : `JAAA ${activeHeroNameUpper()}!!`;
+        finalBattle.speechText = isWhiteOrc
+          ? 'DE MISTBERGEN ZIJN VRIJ! ★'
+          : isMarioEnding()
+            ? `WAHOO ${activeHeroNameUpper()}!!`
+            : `JAAA ${activeHeroNameUpper()}!!`;
         fireballs = [];
         score += 1500;
         sfx.megaExplosion();
         screenShake = 24;
         const bx = finalBattle.bossX + finalBattle.bossW / 2;
         const by = finalBattle.bossY + finalBattle.bossH / 2;
-        spawnParticles(bx, by, theme === 'lego' ? '#22c55e' : '#f97316', 36);
+        spawnParticles(
+          bx,
+          by,
+          isWhiteOrc ? '#e2e8f0' : theme === 'lego' ? '#22c55e' : '#f97316',
+          36,
+        );
         spawnParticles(bx, by, '#fde047', 30);
-        spawnParticles(bx, by, '#ffffff', 22);
+        spawnParticles(bx, by, isWhiteOrc ? '#dc2626' : '#ffffff', 22);
         addFloatingText(
           bx,
           finalBattle.bossY - 16,
-          theme === 'lego'
-            ? '💥 DOCTOR DOOM VERSLAGEN! +1500'
-            : '💥 GHAST KONING VERSLAGEN! +1500',
+          isWhiteOrc
+            ? '💥 DE WITTE ORK VERSLAGEN! +1500'
+            : theme === 'lego'
+              ? '💥 DOCTOR DOOM VERSLAGEN! +1500'
+              : '💥 GHAST KONING VERSLAGEN! +1500',
           '#fde047',
         );
 
@@ -1711,13 +1822,16 @@ export const GameView: React.FC = () => {
 
       if (state === GAME_STATE.VICTORY_SLIDE) {
         if (
-          currentLevel === 2 &&
+          (currentLevel === 2 || currentLevel === 3) &&
           finalBattle &&
           finalBattle.cutscenePhase !== 'none'
         ) {
           finalBattle.cutsceneTimer++;
           finalBattle.cinemaBars = Math.min(1, finalBattle.cinemaBars + 0.038);
           cameraX += (Math.max(0, LEVEL_WIDTH - logicalWidth) - cameraX) * 0.06;
+          if (currentLevel === 3) {
+            cameraY += (0 - cameraY) * 0.08;
+          }
 
           confetti.forEach((c) => {
             c.x += c.vx + Math.sin(worldTime * 0.04 + c.rot) * 0.6;
@@ -1725,8 +1839,7 @@ export const GameView: React.FC = () => {
             if (c.y > logicalHeight + 10) c.y = -10;
           });
 
-          // Zorg dat Tom netjes op de arena-grond landt
-          const groundY = 13 * TILE - player.h;
+          const groundY = (currentLevel === 3 ? 11 : 13) * TILE - player.h;
           if (player.y < groundY) {
             player.vy = Math.min(player.vy + 0.48, 10);
             player.y = Math.min(groundY, player.y + player.vy);
@@ -1746,30 +1859,40 @@ export const GameView: React.FC = () => {
             }
             if (finalBattle.cutsceneTimer === 45) {
               finalBattle.cageBroken = true;
-              sfx.cageShatter();
-              screenShake = 12;
-              spawnParticles(
-                finalBattle.isaX + 12,
-                finalBattle.isaY + 15,
-                '#a855f7',
-                28,
-              );
+              if (currentLevel !== 3) {
+                sfx.cageShatter();
+                screenShake = 12;
+                spawnParticles(
+                  finalBattle.isaX + 12,
+                  finalBattle.isaY + 15,
+                  '#a855f7',
+                  28,
+                );
+              }
               spawnParticles(
                 finalBattle.isaX + 12,
                 finalBattle.isaY + 15,
                 '#fde047',
                 20,
               );
-              finalBattle.speechText = isMarioEnding()
-                ? 'DE KOOI IS STUK! ★'
-                : 'DE KOOI IS STUK! ♥';
+              finalBattle.speechText =
+                currentLevel === 3
+                  ? 'DE WITTE ORK IS VERSLAGEN! ★'
+                  : isMarioEnding()
+                    ? 'DE KOOI IS STUK! ★'
+                    : 'DE KOOI IS STUK! ♥';
             }
             if (finalBattle.cutsceneTimer >= 82) {
               finalBattle.cutscenePhase = 'rescue';
               finalBattle.cutsceneTimer = 0;
-              finalBattle.speechText = isMarioEnding()
-                ? 'MIJN HELD! MAMMA MIA, DANKJEWEL! ★'
-                : `MIJN HELD ${activeHeroNameUpper()}! JE HEBT ME BEVRIJD! ♥`;
+              finalBattle.speechText =
+                currentLevel === 3
+                  ? isMarioEnding()
+                    ? `WAHOO ${activeHeroNameUpper()}! DE TOP IS VRIJ! ★`
+                    : `GEWELDIG ${activeHeroNameUpper()}! DE WITTE ORK IS WEG! ♥`
+                  : isMarioEnding()
+                    ? 'MIJN HELD! MAMMA MIA, DANKJEWEL! ★'
+                    : `MIJN HELD ${activeHeroNameUpper()}! JE HEBT ME BEVRIJD! ♥`;
               finalBattle.tomSpeechText = isMarioEnding()
                 ? 'IK KOM ERAAN, LUIGI!'
                 : 'IK KOM ERAAN, ISA!';
@@ -2487,11 +2610,11 @@ export const GameView: React.FC = () => {
       }
 
       if (
-        currentLevel === 2 &&
+        (currentLevel === 2 || currentLevel === 3) &&
         finalBattle?.started &&
         !finalBattle.defeated
       ) {
-        const arenaMinX = 168.5 * TILE;
+        const arenaMinX = currentLevel === 3 ? 163.5 * TILE : 168.5 * TILE;
         const arenaMaxX = (LEVEL_COLS - 2) * TILE - player.w;
         if (player.x < arenaMinX) {
           player.x = arenaMinX;
@@ -2532,9 +2655,38 @@ export const GameView: React.FC = () => {
       const topRow = Math.floor(player.y / TILE);
       const bottomRow = Math.floor((player.y + player.h - 0.01) / TILE);
 
+      const tryLevel3StepUp = (targetCol: number) => {
+        if (
+          currentLevel !== 3 ||
+          !player.onGround ||
+          player.vy < 0 ||
+          targetCol < 0 ||
+          targetCol >= LEVEL_COLS
+        ) {
+          return false;
+        }
+        if (bottomRow < 1 || bottomRow >= getGridRows()) return false;
+        if (grid[bottomRow][targetCol] !== 1) return false;
+        const stepNewY = bottomRow * TILE - player.h;
+        const stepTopRow = Math.floor(stepNewY / TILE);
+        const stepBottomRow = Math.floor((stepNewY + player.h - 0.01) / TILE);
+        for (let sr = stepTopRow; sr <= stepBottomRow; sr++) {
+          for (let sc = leftCol; sc <= rightCol; sc++) {
+            if (isSolidTile(sc, sr)) {
+              return false;
+            }
+          }
+        }
+        player.y = stepNewY;
+        return true;
+      };
+
       if (player.vx > 0) {
         for (let r = topRow; r <= bottomRow; r++) {
           if (isSolidTile(rightCol, r)) {
+            if (r === bottomRow && tryLevel3StepUp(rightCol)) {
+              break;
+            }
             if (grid[r][rightCol] === 14 && flagGoal.warningTimer <= 0) {
               flagGoal.warningTimer = 110;
               const tomHoe = hasTomMagicHoe();
@@ -2542,13 +2694,13 @@ export const GameView: React.FC = () => {
                 rightCol * TILE,
                 player.y - 16,
                 isSvenMode()
-                  ? 'DRUK OP [E] / [SLA] 👊!'
+                  ? 'DRUK OP [E] / [SLA] ⚡!'
                   : tomHoe
                     ? 'DRUK OP [E] / [SLA] ✨!'
                     : player.pickaxeUses > 0
                       ? 'DRUK OP [E] / [SLA] 🔨!'
                       : 'HAMER VAN THOR NODIG 🔨!',
-                isSvenMode() ? '#fb923c' : tomHoe ? '#4ade80' : '#38bdf8',
+                isSvenMode() ? '#38bdf8' : tomHoe ? '#4ade80' : '#38bdf8',
               );
             } else if (grid[r][rightCol] === 15 && flagGoal.warningTimer <= 0) {
               flagGoal.warningTimer = 90;
@@ -2569,6 +2721,9 @@ export const GameView: React.FC = () => {
       } else if (player.vx < 0) {
         for (let r = topRow; r <= bottomRow; r++) {
           if (isSolidTile(leftCol, r)) {
+            if (r === bottomRow && tryLevel3StepUp(leftCol)) {
+              break;
+            }
             player.x = (leftCol + 1) * TILE;
             player.vx = 0;
             break;
@@ -2586,38 +2741,6 @@ export const GameView: React.FC = () => {
       const newBottomRow = Math.floor((player.y + player.h - 0.01) / TILE);
 
       if (player.vy > 0) {
-        if (isSvenMode() && newBottomRow >= 0 && newBottomRow < 13) {
-          let brokeAirBlock = false;
-          let solidNonAirCol: number | null = null;
-          for (let c = newLeftCol; c <= newRightCol; c++) {
-            if (!isSolidTile(c, newBottomRow)) continue;
-            const tileBelow = grid[newBottomRow + 1]?.[c] ?? 1;
-            const t = grid[newBottomRow][c];
-            if (tileBelow === 0 && SVEN_BREAKABLE_TILES.has(t)) {
-              if (breakTileBySven(c, newBottomRow)) {
-                brokeAirBlock = true;
-              }
-            } else if (solidNonAirCol === null) {
-              solidNonAirCol = c;
-            }
-          }
-          if (brokeAirBlock) {
-            sfx.breakBlock();
-            screenShake = Math.max(screenShake, 8);
-            addFloatingText(
-              player.x + player.w / 2,
-              newBottomRow * TILE - 12,
-              '💥 KRAAK! +50',
-              '#fb923c',
-            );
-            syncHud();
-            if (solidNonAirCol === null) {
-              player.vy = Math.max(player.vy * 0.35, 1.8);
-              player.onGround = false;
-            }
-          }
-        }
-
         for (let c = newLeftCol; c <= newRightCol; c++) {
           if (isSolidTile(c, newBottomRow)) {
             player.y = newBottomRow * TILE - player.h;
@@ -2665,7 +2788,18 @@ export const GameView: React.FC = () => {
         player.walkFrame = 0;
       }
 
-      if (player.y > logicalHeight + 40) {
+      const pColClamped = Math.max(
+        0,
+        Math.min(LEVEL_COLS - 1, Math.floor((player.x + player.w / 2) / TILE)),
+      );
+      const killY =
+        currentLevel === 3
+          ? Math.min(
+              getGridRows() * TILE + 40,
+              (getLevel3SurfaceRow(pColClamped) + 7) * TILE,
+            )
+          : logicalHeight + 40;
+      if (player.y > killY) {
         hurtPlayer(
           'Je bent in een ravijn gevallen! Spring op tijd over de gaten heen.',
         );
@@ -2684,8 +2818,12 @@ export const GameView: React.FC = () => {
         );
       }
 
-      // --- LEVEL 2 HERSTELPUNT NET VOOR DE EINDSTRIJD ---
-      if (currentLevel === 2 && healPoint && !healPoint.activated) {
+      // --- HERSTELPUNT NET VOOR DE EINDSTRIJD (LEVEL 2 & 3) ---
+      if (
+        (currentLevel === 2 || currentLevel === 3) &&
+        healPoint &&
+        !healPoint.activated
+      ) {
         const hx = healPoint.col * TILE + 16;
         const hy = healPoint.row * TILE + 16;
         if (
@@ -2713,7 +2851,7 @@ export const GameView: React.FC = () => {
         }
       }
 
-      // --- LEVEL 2 EINDSTRIJD TRIGGER (OM ISA TE BEVRIJDEN!) ---
+      // --- LEVEL 2 & LEVEL 3 EINDSTRIJD TRIGGER ---
       if (
         currentLevel === 2 &&
         finalBattle &&
@@ -2749,6 +2887,37 @@ export const GameView: React.FC = () => {
             ? '⚡ EINDSTRIJD! ENERGIEKRACHT ⚡!'
             : '⚔️ EINDSTRIJD! VUURKRACHT 🔥!',
           theme === 'lego' ? '#38bdf8' : '#fde047',
+        );
+        syncHud();
+      } else if (
+        currentLevel === 3 &&
+        finalBattle &&
+        !finalBattle.started &&
+        allLettersCollected() &&
+        player.x >= 164 * TILE
+      ) {
+        finalBattle.started = true;
+        finalBattle.firePowerUnlocked = true;
+        checkpoint.x = 161 * TILE;
+        checkpoint.y = (getLevel3SurfaceRow(161) - 2) * TILE;
+        checkpoint.activated = true;
+        bossCheckpointReached = true;
+        sfx.orcRoar();
+        screenShake = 16;
+        spawnParticles(
+          player.x + 12,
+          player.y + 15,
+          isSvenMode() ? '#38bdf8' : '#f97316',
+          22,
+        );
+        spawnParticles(player.x + 12, player.y + 15, '#fde047', 16);
+        addFloatingText(
+          player.x + 12,
+          player.y - 26,
+          isSvenMode()
+            ? '⚡ DE WITTE ORK! GEBRUIK ELEKTRICITEIT!'
+            : '🐺 DE WITTE ORK! SCHIET MET [F] / [E]!',
+          isSvenMode() ? '#38bdf8' : '#f87171',
         );
         syncHud();
       }
@@ -2839,8 +3008,8 @@ export const GameView: React.FC = () => {
       redstoneSystems.forEach((rs) => {
         if (rs.activated) return;
         const hasSecond = rs.lever2Col !== undefined && rs.lever2Row !== undefined;
-        const leverReachX = isSvenMode() ? 36 : 26;
-        const leverReachY = isSvenMode() ? 44 : 32;
+        const leverReachX = 26;
+        const leverReachY = 32;
 
         const l1X = rs.leverCol * TILE;
         const l1Y = rs.leverRow * TILE;
@@ -3024,9 +3193,9 @@ export const GameView: React.FC = () => {
         }
       }
 
-      // --- LEVEL 2: GHAST KONING EINDSTRIJD ---
+      // --- LEVEL 2 & LEVEL 3 EINDBAAZ (GHAST KONING / DOCTOR DOOM / WITTE ORK) ---
       if (
-        currentLevel === 2 &&
+        (currentLevel === 2 || currentLevel === 3) &&
         finalBattle &&
         finalBattle.started &&
         !finalBattle.defeated
@@ -3034,36 +3203,86 @@ export const GameView: React.FC = () => {
         if (finalBattle.hitFlash > 0) finalBattle.hitFlash--;
         if (finalBattle.fireCooldown > 0) finalBattle.fireCooldown--;
 
-        finalBattle.phaseAngle += 0.036;
-        const centerArenaX = 175.0 * TILE;
-        finalBattle.bossX =
-          centerArenaX +
-          Math.sin(finalBattle.phaseAngle) * (3.6 * TILE) -
-          finalBattle.bossW / 2;
-        finalBattle.bossY =
-          finalBattle.bossBaseY +
-          Math.sin(finalBattle.phaseAngle * 2.1) * (2.2 * TILE);
+        if (finalBattle.bossType === 'white_orc' || currentLevel === 3) {
+          finalBattle.phaseAngle += 0.045;
+          const playerCenterX = player.x + player.w / 2;
+          const bossCenterX = finalBattle.bossX + finalBattle.bossW / 2;
+          const speed = finalBattle.hp <= 3 ? 2.85 : 2.15;
+          const dirToPlayer = playerCenterX >= bossCenterX ? 1 : -1;
+          if (Math.abs(playerCenterX - bossCenterX) > 26) {
+            finalBattle.bossX += dirToPlayer * speed;
+          }
+          finalBattle.bossX = Math.max(
+            165 * TILE,
+            Math.min(176.5 * TILE - finalBattle.bossW, finalBattle.bossX),
+          );
 
-        finalBattle.shootTimer--;
-        if (finalBattle.shootTimer <= 0) {
-          finalBattle.shootTimer = finalBattle.hp <= 2 ? 64 : 85;
-          sfx.fireballWhoosh();
-          const originX = finalBattle.bossX + finalBattle.bossW / 2;
-          const originY = finalBattle.bossY + finalBattle.bossH - 12;
-          const dx = player.x + player.w / 2 - originX;
-          const dy = player.y + player.h / 2 - originY;
-          const dist = Math.max(20, Math.hypot(dx, dy));
-          const spd = finalBattle.hp <= 2 ? 4.3 : 3.7;
-          fireballs.push({
-            id: nextFireballId++,
-            x: originX,
-            y: originY,
-            z: 0,
-            vx: (dx / dist) * spd,
-            vy: (dy / dist) * spd,
-            r: 9,
-            life: 210,
-          });
+          const summitFloorY = 11 * TILE - finalBattle.bossH;
+          finalBattle.bossVy = Math.min((finalBattle.bossVy ?? 0) + 0.45, 10);
+          finalBattle.bossY += finalBattle.bossVy;
+          if (finalBattle.bossY >= summitFloorY) {
+            finalBattle.bossY = summitFloorY;
+            finalBattle.bossVy = 0;
+            if (worldTime % 115 === 0) {
+              finalBattle.bossVy = -9.6;
+              sfx.orcRoar();
+            }
+          }
+
+          finalBattle.shootTimer--;
+          if (finalBattle.shootTimer <= 0) {
+            finalBattle.shootTimer = finalBattle.hp <= 3 ? 62 : 84;
+            sfx.fireballWhoosh();
+            const originX = finalBattle.bossX + finalBattle.bossW / 2;
+            const originY = finalBattle.bossY + 26;
+            const dx = player.x + player.w / 2 - originX;
+            const dy = player.y + player.h / 2 - originY;
+            const dist = Math.max(20, Math.hypot(dx, dy));
+            const spd = finalBattle.hp <= 3 ? 4.8 : 4.0;
+            fireballs.push({
+              id: nextFireballId++,
+              x: originX,
+              y: originY,
+              z: 0,
+              vx: (dx / dist) * spd,
+              vy: (dy / dist) * spd,
+              r: 10,
+              life: 210,
+              projectileKind: 'orc_axe',
+            });
+          }
+        } else {
+          finalBattle.phaseAngle += 0.036;
+          const centerArenaX = 175.0 * TILE;
+          finalBattle.bossX =
+            centerArenaX +
+            Math.sin(finalBattle.phaseAngle) * (3.6 * TILE) -
+            finalBattle.bossW / 2;
+          finalBattle.bossY =
+            finalBattle.bossBaseY +
+            Math.sin(finalBattle.phaseAngle * 2.1) * (2.2 * TILE);
+
+          finalBattle.shootTimer--;
+          if (finalBattle.shootTimer <= 0) {
+            finalBattle.shootTimer = finalBattle.hp <= 2 ? 64 : 85;
+            sfx.fireballWhoosh();
+            const originX = finalBattle.bossX + finalBattle.bossW / 2;
+            const originY = finalBattle.bossY + finalBattle.bossH - 12;
+            const dx = player.x + player.w / 2 - originX;
+            const dy = player.y + player.h / 2 - originY;
+            const dist = Math.max(20, Math.hypot(dx, dy));
+            const spd = finalBattle.hp <= 2 ? 4.3 : 3.7;
+            fireballs.push({
+              id: nextFireballId++,
+              x: originX,
+              y: originY,
+              z: 0,
+              vx: (dx / dist) * spd,
+              vy: (dy / dist) * spd,
+              r: 9,
+              life: 210,
+            });
+          }
         }
 
         if (
@@ -3101,9 +3320,11 @@ export const GameView: React.FC = () => {
             syncHud();
           } else {
             hurtPlayer(
-              theme === 'lego'
-                ? 'Pas op voor Doctor DOOM! Schiet bliksemstralen met [F] / [E] / [Klik]!'
-                : 'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
+              finalBattle.bossType === 'white_orc' || currentLevel === 3
+                ? 'Pas op voor de Witte Ork! Spring bovenop hem of schiet met [F] / [E] / [Klik]!'
+                : theme === 'lego'
+                  ? 'Pas op voor Doctor DOOM! Schiet bliksemstralen met [F] / [E] / [Klik]!'
+                  : 'Pas op voor de Ghast Koning! Schiet vuurballen met [F] / [E] / [Klik]!',
             );
           }
         }
@@ -3116,21 +3337,26 @@ export const GameView: React.FC = () => {
         fb.life--;
 
         if (fb.fromPlayer) {
-          // Heldhaftige vuurbal kan vijandelijke vuurballen uit de lucht schieten!
+          // Heldhaftige vuurbal / bliksemschicht kan vijandelijke projectielen uit de lucht schieten!
           for (const other of fireballs) {
             if (other.fromPlayer || other.life <= 0) continue;
             if (Math.hypot(fb.x - other.x, fb.y - other.y) < fb.r + other.r + 6) {
               fb.life = 0;
               other.life = 0;
               score += 50;
-              spawnParticles(fb.x, fb.y, '#fde047', 12);
+              spawnParticles(
+                fb.x,
+                fb.y,
+                fb.projectileKind === 'electric' ? '#38bdf8' : '#fde047',
+                12,
+              );
               addFloatingText(fb.x, fb.y - 10, '+50 AFGEWEERD!', '#fde047');
               syncHud();
               return;
             }
           }
 
-          // Raak de Ghast Koning eindbaas!
+          // Raak de eindbaas!
           if (
             finalBattle &&
             finalBattle.started &&
@@ -3146,7 +3372,12 @@ export const GameView: React.FC = () => {
             score += 200;
             screenShake = 9;
             sfx.bossHit();
-            spawnParticles(fb.x, fb.y, '#f97316', 18);
+            spawnParticles(
+              fb.x,
+              fb.y,
+              fb.projectileKind === 'electric' ? '#38bdf8' : '#f97316',
+              18,
+            );
             spawnParticles(fb.x, fb.y, '#fde047', 12);
             if (finalBattle.hp <= 0) {
               defeatFinalBoss();
@@ -3155,11 +3386,63 @@ export const GameView: React.FC = () => {
             addFloatingText(
               finalBattle.bossX + finalBattle.bossW / 2,
               finalBattle.bossY - 12,
-              `🔥 RAAK! (${finalBattle.hp}/${finalBattle.maxHp})`,
-              '#fde047',
+              `${fb.projectileKind === 'electric' ? '⚡' : '🔥'} RAAK! (${finalBattle.hp}/${finalBattle.maxHp})`,
+              fb.projectileKind === 'electric' ? '#38bdf8' : '#fde047',
             );
             syncHud();
             return;
+          }
+
+          // Raak Level 2 mid-boss (Ghast / Mysterio) met elektriciteit/vuurbal!
+          if (
+            ghastBoss &&
+            ghastBoss.alive &&
+            fb.x + fb.r > ghastBoss.x &&
+            fb.x - fb.r < ghastBoss.x + ghastBoss.w &&
+            fb.y + fb.r > ghastBoss.y &&
+            fb.y - fb.r < ghastBoss.y + ghastBoss.h
+          ) {
+            fb.life = 0;
+            ghastBoss.hp = Math.max(0, ghastBoss.hp - 1);
+            spawnParticles(fb.x, fb.y, '#38bdf8', 14);
+            if (ghastBoss.hp <= 0) {
+              ghastBoss.alive = false;
+              score += 600;
+              sfx.megaExplosion();
+              screenShake = 14;
+              addFloatingText(
+                ghastBoss.x + 22,
+                ghastBoss.y - 12,
+                theme === 'lego'
+                  ? '🔮 MYSTERIO VERSLAGEN! +600'
+                  : '👻 GHAST VERSLAGEN! +600',
+                '#fde047',
+              );
+            } else {
+              sfx.bossHit();
+            }
+            syncHud();
+            return;
+          }
+
+          // Elektriciteit kan ook champignons in 2D raken!
+          if (fb.projectileKind === 'electric') {
+            for (const m of poisonMushrooms) {
+              if (m.destroyed || m.lane !== 0) continue;
+              const mx = m.col * TILE;
+              const my = m.row * TILE;
+              if (
+                fb.x + fb.r > mx &&
+                fb.x - fb.r < mx + TILE &&
+                fb.y + fb.r > my &&
+                fb.y - fb.r < my + TILE
+              ) {
+                fb.life = 0;
+                hitPoisonMushroom(m);
+                syncHud();
+                return;
+              }
+            }
           }
 
           // Raak eventuele kleine vijanden (Creepers ontploffen!)
@@ -3185,7 +3468,19 @@ export const GameView: React.FC = () => {
               } else {
                 en.squishedTimer = 20;
                 sfx.stompEnemy();
-                spawnParticles(en.x + 14, en.y + 14, '#f97316', 12, en.z);
+                spawnParticles(
+                  en.x + 14,
+                  en.y + 14,
+                  fb.projectileKind === 'electric' ? '#38bdf8' : '#f97316',
+                  12,
+                  en.z,
+                );
+                addFloatingText(
+                  en.x + 14,
+                  en.y - 12,
+                  fb.projectileKind === 'electric' ? '⚡ ZAP! +150' : '+150',
+                  fb.projectileKind === 'electric' ? '#38bdf8' : '#86efac',
+                );
               }
               syncHud();
             }
@@ -3201,9 +3496,11 @@ export const GameView: React.FC = () => {
         ) {
           fb.life = 0;
           hurtPlayer(
-            theme === 'lego'
-              ? 'Geraakt door Doctor DOOM! Ontwijk zijn energiestralen of schiet terug met [F] / [E]!'
-              : 'Geraakt door een Ghast-vuurbal! Ontwijk ze of schiet terug met [F] / [E]!',
+            fb.projectileKind === 'orc_axe'
+              ? 'Geraakt door de bijl van de Witte Ork! Ontwijk zijn bijlen of schiet terug met [F] / [E]!'
+              : theme === 'lego'
+                ? 'Geraakt door Doctor DOOM! Ontwijk zijn energiestralen of schiet terug met [F] / [E]!'
+                : 'Geraakt door een Ghast-vuurbal! Ontwijk ze of schiet terug met [F] / [E]!',
           );
         }
       });
@@ -3270,11 +3567,11 @@ export const GameView: React.FC = () => {
             pk.x + 12,
             pk.y - 14,
             isSvenMode()
-              ? '👊 VUISTEN KRACHT! +250'
+              ? '⚡ ELEKTRICITEIT BONUS! +250'
               : isTomHoe
                 ? '✨ KRACHT BONUS! +250'
                 : '⚡ HAMER VAN THOR! DRUK [E] / [SLA]!',
-            isSvenMode() ? '#fb923c' : isTomHoe ? '#4ade80' : '#38bdf8',
+            isSvenMode() ? '#38bdf8' : isTomHoe ? '#4ade80' : '#38bdf8',
           );
           syncHud();
         }
@@ -3478,12 +3775,19 @@ export const GameView: React.FC = () => {
           sb.y = newBottom * TILE - sb.h;
           sb.vy = 0;
         }
-        // Vangnet: als het swampblock ooit boven een afgrond zakt, springt hij vanzelf omhoog!
-        if (sb.y > 13.1 * TILE) {
-          sb.y = 13.1 * TILE;
+        const sbFloorRow =
+          currentLevel === 3
+            ? getLevel3SurfaceRow(Math.max(0, Math.min(LEVEL_COLS - 1, sbGroundCol)))
+            : 13;
+        if (sb.y > (sbFloorRow + 0.1) * TILE) {
+          sb.y = (sbFloorRow + 0.1) * TILE;
           sb.vy = -9.6;
         }
-        if (!isSolidTile(sbGroundCol, 13) && sb.y > 12 * TILE && sb.vy > 0) {
+        if (
+          !isSolidTile(sbGroundCol, sbFloorRow) &&
+          sb.y > (sbFloorRow - 1) * TILE &&
+          sb.vy > 0
+        ) {
           sb.vy = -8.4;
         }
 
@@ -3638,7 +3942,7 @@ export const GameView: React.FC = () => {
           player.vy = -4.2;
           hurtPlayer(
             isSvenMode()
-              ? 'Bah, een champignon! Sla hem kapot met je vuisten of loop eromheen.'
+              ? 'Bah, een champignon! Geef hem een stroomstoot of loop eromheen.'
               : hasTomMagicHoe()
                 ? 'Bah, een champignon! Sla hem 3x kapot met je wapen of loop eromheen.'
                 : 'Bah, een champignon! Sla hem 3x kapot met Mjölnir of loop eromheen.',
@@ -3649,7 +3953,7 @@ export const GameView: React.FC = () => {
       // --- GOAL REACHED ---
       if (
         allLettersCollected() &&
-        !(currentLevel === 2 && finalBattle && !finalBattle.defeated) &&
+        !((currentLevel === 2 || currentLevel === 3) && finalBattle && !finalBattle.defeated) &&
         player.x + player.w >= flagGoal.x &&
         player.y + player.h >= flagGoal.topY
       ) {
@@ -3672,7 +3976,12 @@ export const GameView: React.FC = () => {
           ch.facing = -1;
         }
 
-        const groundTop = 13 * TILE - 22;
+        const chCol = Math.max(
+          0,
+          Math.min(LEVEL_COLS - 1, Math.floor((ch.x + 12) / TILE)),
+        );
+        const surfR = currentLevel === 3 ? getLevel3SurfaceRow(chCol) : 13;
+        const groundTop = surfR * TILE - 22;
         if (ch.y >= groundTop && Math.random() < 0.01) {
           ch.vy = -3.2;
         }
@@ -3708,7 +4017,12 @@ export const GameView: React.FC = () => {
         if (egg.hatched) return;
         egg.vy = Math.min(egg.vy + 0.35, 6);
         egg.y += egg.vy;
-        const floorY = 13 * TILE - 11;
+        const eggCol = Math.max(
+          0,
+          Math.min(LEVEL_COLS - 1, Math.floor((egg.x + 5) / TILE)),
+        );
+        const surfR = currentLevel === 3 ? getLevel3SurfaceRow(eggCol) : 13;
+        const floorY = surfR * TILE - 11;
         if (egg.y >= floorY) {
           egg.y = floorY;
           egg.vy = 0;
@@ -3738,36 +4052,56 @@ export const GameView: React.FC = () => {
 
       babyChicks.forEach((chick) => {
         chick.animTimer += 0.24;
+        const col = Math.max(
+          0,
+          Math.min(LEVEL_COLS - 1, Math.floor((chick.x + 7) / TILE)),
+        );
+        const surfR = currentLevel === 3 ? getLevel3SurfaceRow(col) : 13;
         const frontCol = Math.floor(
           (chick.x + (chick.facing === 1 ? 16 : -2)) / TILE,
         );
-        if (isSolidTile(frontCol, 12)) {
+        if (isSolidTile(frontCol, surfR - 1)) {
           chick.vx *= -1;
           chick.facing = (chick.facing * -1) as 1 | -1;
         }
         chick.x += chick.vx;
         chick.vy = Math.min(chick.vy + 0.36, 7);
         chick.y += chick.vy;
-        const col = Math.floor((chick.x + 7) / TILE);
         if (
           chick.vy >= 0 &&
-          chick.y >= 13 * TILE - 14 &&
-          chick.y <= 13 * TILE + 8 &&
-          isSolidTile(col, 13)
+          chick.y >= surfR * TILE - 14 &&
+          chick.y <= surfR * TILE + 8 &&
+          isSolidTile(col, surfR)
         ) {
-          chick.y = 13 * TILE - 14;
+          chick.y = surfR * TILE - 14;
           chick.vy = -(2.7 + Math.random() * 1.3);
         }
         chick.life--;
       });
       babyChicks = babyChicks.filter(
-        (c) => c.life > 0 && c.y < logicalHeight + 40,
+        (c) => c.life > 0 && c.y < getGridRows() * TILE + 40,
       );
 
       const targetCamX = player.x - logicalWidth * 0.36;
       const maxCamX = Math.max(0, LEVEL_WIDTH - logicalWidth);
       const clampedTarget = Math.max(0, Math.min(maxCamX, targetCamX));
       cameraX += (clampedTarget - cameraX) * 0.14;
+      if (currentLevel === 3) {
+        const maxCamY = Math.max(0, getGridRows() * TILE - logicalHeight);
+        const slopeGroundY = getSmoothLevel3SurfaceY(player.x + player.w / 2);
+        let targetCamY = slopeGroundY - logicalHeight * 0.72;
+        if (player.onGround && player.y + player.h < slopeGroundY - TILE * 2) {
+          targetCamY = player.y + player.h - logicalHeight * 0.72;
+        }
+        const topSafeMargin = 64;
+        if (player.y < targetCamY + topSafeMargin) {
+          targetCamY = player.y - topSafeMargin;
+        }
+        const clampedCamY = Math.max(0, Math.min(maxCamY, targetCamY));
+        cameraY += (clampedCamY - cameraY) * 0.055;
+      } else {
+        cameraY = 0;
+      }
     };
 
     // Keyboard & Mouse Input
@@ -3858,7 +4192,7 @@ export const GameView: React.FC = () => {
       const clickX = ((e.clientX - bounds.left) / bounds.width) * logicalWidth;
       const clickY = ((e.clientY - bounds.top) / bounds.height) * logicalHeight;
 
-      const rect = get3DButtonScreenRect(threeDButton, cameraX);
+      const rect = get3DButtonScreenRect(threeDButton, cameraX, cameraY);
       if (
         rect &&
         clickX >= rect.x - 16 &&
@@ -3871,7 +4205,7 @@ export const GameView: React.FC = () => {
       }
 
       if (
-        currentLevel === 2 &&
+        (currentLevel === 2 || currentLevel === 3) &&
         finalBattle?.firePowerUnlocked &&
         !finalBattle.defeated
       ) {
@@ -3960,9 +4294,8 @@ export const GameView: React.FC = () => {
       },
       setTheme: (nextTheme: GameTheme) => {
         theme = nextTheme;
-        const isSven = nextTheme === 'minecraft' && playerCharacter === 'sven';
-        player.w = isSven ? 48 : 24;
-        player.h = isSven ? 60 : 30;
+        player.w = 24;
+        player.h = 30;
         syncHud();
       },
       setLegoHero: (nextHero: LegoHeroId) => {
@@ -3978,15 +4311,14 @@ export const GameView: React.FC = () => {
             prev === 'Tom' || CHARACTER_OPTIONS.some((c) => c.name === prev);
           return isDefault ? nextName : prev;
         });
-        const isSven = theme === 'minecraft' && nextChar === 'sven';
-        player.w = isSven ? 48 : 24;
-        player.h = isSven ? 60 : 30;
+        player.w = 24;
+        player.h = 30;
         syncHud();
       },
       retryLevel: () => {
         is3DMode = false;
         if (
-          currentLevel === 2 &&
+          (currentLevel === 2 || currentLevel === 3) &&
           bossCheckpointReached &&
           finalBattle &&
           !finalBattle.defeated
@@ -3999,15 +4331,21 @@ export const GameView: React.FC = () => {
           finalBattle.started = false;
           finalBattle.hp = finalBattle.maxHp;
           finalBattle.hitFlash = 0;
-          finalBattle.shootTimer = 70;
+          finalBattle.shootTimer = 75;
           finalBattle.firePowerUnlocked = false;
           finalBattle.fireCooldown = 0;
-          finalBattle.speechText = isMarioEnding()
-            ? 'MAMMA MIA! HELP ME!!'
-            : `${activeHeroNameUpper()}! HELP ME!!`;
+          finalBattle.speechText =
+            currentLevel === 3
+              ? null
+              : isMarioEnding()
+                ? 'MAMMA MIA! HELP ME!!'
+                : `${activeHeroNameUpper()}! HELP ME!!`;
           finalBattle.tomSpeechText = null;
-          checkpoint.x = 169 * TILE;
-          checkpoint.y = 10 * TILE;
+          checkpoint.x = currentLevel === 3 ? 161 * TILE : 169 * TILE;
+          checkpoint.y =
+            currentLevel === 3
+              ? (getLevel3SurfaceRow(161) - 2) * TILE
+              : 10 * TILE;
           checkpoint.activated = true;
           state = GAME_STATE.PLAYING;
           resetPlayerToSpawn();
@@ -4023,7 +4361,7 @@ export const GameView: React.FC = () => {
         startLevel(currentLevel, false);
       },
       nextLevel: () => {
-        startLevel(2, true);
+        startLevel(currentLevel === 1 ? 2 : 3, true);
       },
       toggleMute: () => {
         const m = sfx.toggleMute();
@@ -4112,6 +4450,7 @@ export const GameView: React.FC = () => {
           logicalWidth,
           logicalHeight,
           cameraX,
+          cameraY,
           screenShake,
           grid,
           player,
@@ -4270,14 +4609,14 @@ export const GameView: React.FC = () => {
                   <div
                     className={`flex items-center gap-1 rounded border-2 px-2 py-0.5 text-xs text-white sm:text-sm ${
                       isSvenHud
-                        ? 'border-[#fdba74] bg-[#c2410c] shadow-[0_0_12px_rgba(249,115,22,0.7)]'
+                        ? 'border-[#7dd3fc] bg-[#0369a1] shadow-[0_0_12px_rgba(56,189,248,0.75)]'
                         : isMcWeapon
                           ? 'border-[#86efac] bg-[#15803d] shadow-[0_0_12px_rgba(74,222,128,0.65)]'
                           : 'border-[#bae6fd] bg-[#0284c7]'
                     }`}
                     title={
                       isSvenHud
-                        ? 'Sven 2× Groot met Reuzenvuisten (Druk op E / X / Sla-knop / Klik)'
+                        ? 'Sven Elektricien · Elektriciteit (Druk op E / X / Sla-knop / Klik)'
                         : isMcWeapon
                           ? 'Speciaal Wapen (Druk op E / X / Sla-knop / Klik)'
                           : 'Hamer van Thor / Mjölnir (Druk op E / X / Sla-knop)'
@@ -4393,22 +4732,28 @@ export const GameView: React.FC = () => {
           </div>
         )}
 
-      {/* Boss Health Bar in Level 2 Final Battle */}
+      {/* Boss Health Bar in Level 2 & Level 3 Final Battle */}
       {hud.bossBattle?.active &&
         !hud.bossBattle.defeated &&
         hud.state === GAME_STATE.PLAYING && (
           <div
             className={`pointer-events-none absolute top-16 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center rounded-md border-[3px] bg-[#111827]/95 px-4 py-2 shadow-lg ${
-              hud.theme === 'lego' ? 'border-[#22c55e]' : 'border-[#ef4444]'
+              hud.bossBattle.bossType === 'white_orc' || hud.level === 3
+                ? 'border-[#94a3b8]'
+                : hud.theme === 'lego'
+                  ? 'border-[#22c55e]'
+                  : 'border-[#ef4444]'
             }`}
           >
             <div className="mb-1 flex items-center gap-2 text-xs font-black tracking-wide text-[#fde047] sm:text-sm">
               <span>
-                {hud.theme === 'lego'
-                  ? '⚡ DOCTOR DOOM · BEVRIJD ISA!'
-                  : hud.playerCharacter !== 'tom'
-                    ? '👑 GHAST KONING • BEVRIJD LUIGI!'
-                    : '👑 GHAST KONING • BEVRIJD ISA!'}
+                {hud.bossBattle.bossType === 'white_orc' || hud.level === 3
+                  ? '🐺 DE WITTE ORK · MISTBERGEN'
+                  : hud.theme === 'lego'
+                    ? '⚡ DOCTOR DOOM · BEVRIJD ISA!'
+                    : hud.playerCharacter !== 'tom'
+                      ? '👑 GHAST KONING • BEVRIJD LUIGI!'
+                      : '👑 GHAST KONING • BEVRIJD ISA!'}
               </span>
               <span className="text-white tabular-nums">
                 {hud.bossBattle.hp}/{hud.bossBattle.maxHp}
@@ -4420,9 +4765,11 @@ export const GameView: React.FC = () => {
                   key={idx}
                   className={`h-3 w-7 rounded-sm border border-black/60 transition-colors sm:w-9 ${
                     idx < hud.bossBattle!.hp
-                      ? hud.theme === 'lego'
-                        ? 'bg-gradient-to-b from-[#4ade80] to-[#15803d]'
-                        : 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
+                      ? hud.bossBattle?.bossType === 'white_orc' || hud.level === 3
+                        ? 'bg-gradient-to-b from-[#f1f5f9] to-[#dc2626]'
+                        : hud.theme === 'lego'
+                          ? 'bg-gradient-to-b from-[#4ade80] to-[#15803d]'
+                          : 'bg-gradient-to-b from-[#fb923c] to-[#dc2626]'
                       : 'bg-[#374151]'
                   }`}
                 />
@@ -4430,12 +4777,18 @@ export const GameView: React.FC = () => {
             </div>
             <div
               className={`mt-1 text-[11px] font-bold ${
-                hud.theme === 'lego' ? 'text-[#bae6fd]' : 'text-[#fed7aa]'
+                hud.bossBattle.bossType === 'white_orc' || hud.level === 3
+                  ? 'text-[#cbd5e1]'
+                  : hud.theme === 'lego'
+                    ? 'text-[#bae6fd]'
+                    : 'text-[#fed7aa]'
               }`}
             >
-              {hud.theme === 'lego'
-                ? '⚡ [F] / [E] / [Klik]: Schiet Energiestraal!'
-                : '🔥 [F] / [E] / [Klik]: Schiet Vuurbal!'}
+              {hud.theme === 'minecraft' && hud.playerCharacter === 'sven'
+                ? '⚡ [F] / [E] / [Klik]: Schiet Elektriciteit!'
+                : hud.theme === 'lego'
+                  ? '⚡ [F] / [E] / [Klik]: Schiet Energiestraal!'
+                  : '🔥 [F] / [E] / [Klik]: Schiet Vuurbal!'}
             </div>
           </div>
         )}
@@ -4500,14 +4853,14 @@ export const GameView: React.FC = () => {
                   : 'border-[#450a0a] bg-gradient-to-b from-[#dc2626] to-[#991b1b] shadow-[inset_0_3px_0_#fca5a5,0_4px_0_#450a0a]'
               }`}
             >
-              {hud.theme === 'lego' ? 'SUPER TOM BRICKS' : 'SUPER TOM CRAFT'}
+              {hud.theme === 'lego' ? 'SUPER MAND BRICKS' : 'SUPER MAND CRAFT'}
             </div>
             <div
               className={`mb-3 text-xs font-black uppercase sm:text-base ${
                 hud.theme === 'lego' ? 'text-[#1d4ed8]' : 'text-[#15803d]'
               }`}
             >
-              2 Werelden vol Avontuur · Minecraft &amp; LEGO
+              3 Werelden vol Avontuur · Minecraft &amp; LEGO · De Witte Ork
             </div>
 
             {/* Theme Selection: Minecraft vs LEGO */}
@@ -4579,15 +4932,18 @@ export const GameView: React.FC = () => {
                         key={hero.id}
                         type="button"
                         onClick={() => actionsRef.current?.setLegoHero(hero.id)}
-                        className={`flex cursor-pointer items-center gap-2 rounded border-2 px-2.5 py-1.5 text-left text-xs font-black text-[#111827] whitespace-nowrap transition-all ${
+                        className={`flex cursor-pointer items-center gap-2 rounded border-2 px-2 py-1.5 text-left text-xs font-black text-[#111827] whitespace-nowrap transition-all ${
                           active
                             ? `${hero.accent} shadow-[0_2px_0_#111827]`
-                            : 'border-[#9ca3af] bg-white opacity-80 hover:opacity-100'
+                            : 'border-[#9ca3af] bg-white opacity-85 hover:opacity-100'
                         }`}
                       >
-                        <span
-                          className="h-3.5 w-3.5 shrink-0 rounded-sm border border-[#111827]"
-                          style={{ backgroundColor: hero.swatch }}
+                        <CharacterSpritePreview
+                          theme="lego"
+                          playerCharacter="tom"
+                          legoHero={hero.id}
+                          size={34}
+                          className="h-8 w-8 shrink-0 rounded-sm border border-[#111827] bg-slate-900/90"
                         />
                         <span className="truncate">{hero.name}</span>
                       </button>
@@ -4610,18 +4966,19 @@ export const GameView: React.FC = () => {
                         onClick={() =>
                           actionsRef.current?.setPlayerCharacter(ch.id)
                         }
-                        className={`flex cursor-pointer items-center gap-2 rounded border-2 px-2.5 py-1.5 text-left transition-all ${
+                        className={`flex cursor-pointer items-center gap-2 rounded border-2 px-2 py-1.5 text-left transition-all ${
                           active
                             ? `${ch.accent} shadow-[0_2px_0_#111827]`
                             : 'border-[#9ca3af] bg-white opacity-85 hover:opacity-100'
                         }`}
                       >
-                        <span
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-[#111827] text-xs text-white"
-                          style={{ backgroundColor: ch.swatch }}
-                        >
-                          {ch.weaponEmoji}
-                        </span>
+                        <CharacterSpritePreview
+                          theme="minecraft"
+                          playerCharacter={ch.id}
+                          legoHero="iron_man"
+                          size={38}
+                          className="h-9 w-9 shrink-0 rounded-sm border border-[#111827] bg-slate-900/90"
+                        />
                         <span className="min-w-0 leading-tight">
                           <span className="block truncate text-xs font-black text-[#111827]">
                             {ch.name}
@@ -4637,6 +4994,38 @@ export const GameView: React.FC = () => {
               </div>
             )}
 
+            {/* World Selector: Wereld 1, 2 of 3 */}
+            <div className="mb-3 text-left">
+              <div className="mb-1.5 text-xs font-black uppercase tracking-wider text-[#374151]">
+                Kies startwereld:
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 1 as const, label: 'Wereld 1', sub: 'Grasland' },
+                  { id: 2 as const, label: 'Wereld 2', sub: 'Nether & Heftruck' },
+                  { id: 3 as const, label: 'Wereld 3', sub: 'Mistbergen · Witte Ork' },
+                ].map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setStartWorld(w.id)}
+                    className={`cursor-pointer rounded border-2 px-2 py-1.5 text-left transition-all ${
+                      startWorld === w.id
+                        ? 'border-[#0284c7] bg-[#e0f2fe] shadow-[0_2px_0_#0369a1]'
+                        : 'border-[#9ca3af] bg-white opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <span className="block text-xs font-black text-[#111827]">
+                      {w.label}
+                    </span>
+                    <span className="block truncate text-[10px] font-bold text-[#4b5563]">
+                      {w.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div
               className={`mb-3 flex flex-col items-center gap-3 rounded-md border-[3px] p-2.5 text-left sm:flex-row ${
                 hud.theme === 'lego'
@@ -4644,32 +5033,13 @@ export const GameView: React.FC = () => {
                   : 'border-[#6b7280] bg-[#e5e7eb]'
               }`}
             >
-              {hud.theme === 'minecraft' && hud.playerCharacter !== 'tom' ? (
-                <div
-                  className="flex h-24 w-20 shrink-0 flex-col items-center justify-center rounded border-[3px] border-[#1f2937] text-white shadow-inner"
-                  style={{
-                    backgroundColor:
-                      CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
-                        ?.swatch ?? '#15803d',
-                  }}
-                >
-                  <span className="text-3xl">
-                    {CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
-                      ?.weaponEmoji ?? '✨'}
-                  </span>
-                  <span className="mt-1 text-[11px] font-black uppercase tracking-wide">
-                    {CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
-                      ?.shortName ?? ''}
-                  </span>
-                </div>
-              ) : (
-                <img
-                  src={`${import.meta.env.BASE_URL}assets/aistudio/Tom8bit_7e2458ef.jpg`}
-                  alt="8-bit Tom"
-                  className="h-24 w-20 shrink-0 rounded border-[3px] border-[#1f2937] bg-white object-contain p-1"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-              )}
+              <CharacterSpritePreview
+                theme={hud.theme}
+                playerCharacter={hud.playerCharacter}
+                legoHero={hud.legoHero}
+                size={88}
+                className="h-24 w-24 shrink-0 rounded border-[3px] border-[#1f2937] bg-slate-900 shadow-inner"
+              />
               <p className="text-xs leading-relaxed text-[#111827] sm:text-sm">
                 {hud.theme === 'lego' ? (
                   <>
@@ -4683,8 +5053,8 @@ export const GameView: React.FC = () => {
                     ) : (
                       <strong>de Hamer van Thor (Mjölnir) 🔨</strong>
                     )}
-                    , versla <strong>Green Goblin, Doc Ock &amp; Mysterio</strong>{' '}
-                    en stop <strong>Doctor DOOM</strong> om Isa te redden!
+                    , versla <strong>Doctor DOOM</strong> en klim in Wereld 3
+                    schuin omhoog naar de <strong>Witte Ork 🐺</strong>!
                   </>
                 ) : (
                   <>
@@ -4692,11 +5062,11 @@ export const GameView: React.FC = () => {
                     {hud.playerCharacter === 'sven' ? (
                       <>
                         {' '}
-                        speel als <strong>Sven (2× zo groot)</strong>, sla{' '}
-                        <strong className="text-[#c2410c]">
-                          alles stuk met je vuisten 👊
+                        speel als <strong>Elektricien Sven</strong> en schiet{' '}
+                        <strong className="text-[#0369a1]">
+                          elektrische bliksemschichten ⚡
                         </strong>{' '}
-                        en breek luchtblokken door erop te landen!
+                        op monsters en eindbazen
                       </>
                     ) : hud.playerCharacter === 'isa' ? (
                       <>
@@ -4736,11 +5106,9 @@ export const GameView: React.FC = () => {
                         </strong>
                       </>
                     )}
-                    , activeer de Redstone-bruggen, bestuur de heftruck en red{' '}
-                    <strong>
-                      {hud.playerCharacter === 'tom' ? 'Isa' : 'Luigi (Mario)'}
-                    </strong>
-                    !
+                    , versla de <strong>Ghast Koning</strong> en klim in{' '}
+                    <strong>Wereld 3</strong> schuin omhoog naar de{' '}
+                    <strong>Witte Ork 🐺</strong>!
                   </>
                 )}
               </p>
@@ -4795,7 +5163,7 @@ export const GameView: React.FC = () => {
               <strong>E / X / Enter / Klik</strong>{' '}
               {hud.theme === 'minecraft'
                 ? hud.playerCharacter === 'sven'
-                  ? 'slaan met Reuzenvuisten'
+                  ? 'elektriciteit schieten'
                   : hud.playerCharacter === 'isa'
                     ? 'zwaaien met Bloemenstaf'
                     : hud.playerCharacter === 'jet'
@@ -4812,10 +5180,10 @@ export const GameView: React.FC = () => {
               📱 Telefoon/Tablet: Gebruik de knoppen onderin het scherm
             </div>
             <button
-              onClick={() => actionsRef.current?.startNewGame()}
+              onClick={() => actionsRef.current?.startNewGame(startWorld)}
               className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-8 py-3 text-xl font-black tracking-wide text-white whitespace-nowrap shrink-0 shadow-[inset_0_3px_0_#bbf7d0] hover:brightness-105 active:translate-y-0.5 sm:text-2xl"
             >
-              START SPEL
+              START WERELD {startWorld}
             </button>
           </div>
         </div>
@@ -4926,7 +5294,11 @@ export const GameView: React.FC = () => {
             }`}
           >
             <div className="mb-2.5 rounded-md border-4 border-[#450a0a] bg-gradient-to-b from-[#dc2626] to-[#991b1b] px-4 py-3 text-2xl font-black text-[#fde047] sm:text-4xl">
-              {hud.level === 1 ? 'LEVEL 1 GEHAALD!' : 'LEVEL 2 GEHAALD!'}
+              {hud.level === 1
+                ? 'WERELD 1 GEHAALD!'
+                : hud.level === 2
+                  ? 'WERELD 2 GEHAALD!'
+                  : 'WERELD 3 GEHAALD!'}
             </div>
             <div className="mb-3 text-sm font-black uppercase text-[#15803d] sm:text-lg">
               {(() => {
@@ -4939,31 +5311,42 @@ export const GameView: React.FC = () => {
                     : 'Isa';
                 if (hud.level === 1) {
                   return hud.theme === 'lego'
-                    ? 'Oh nee! Doctor DOOM heeft Isa meegenomen naar Level 2!'
-                    : `Oh nee! Een Ghast heeft ${rescued} meegenomen naar Level 2!`;
+                    ? 'Oh nee! Doctor DOOM heeft Isa meegenomen naar Wereld 2!'
+                    : `Oh nee! Een Ghast heeft ${rescued} meegenomen naar Wereld 2!`;
+                }
+                if (hud.level === 3) {
+                  return hud.theme === 'lego'
+                    ? '🐺 De LEGO Helden hebben de Witte Ork op de Mistbergen verslagen!'
+                    : `🐺 ${mcHeroName} heeft de Witte Ork op de top van de Mistbergen verslagen!`;
                 }
                 if (hud.theme === 'lego') {
                   return hud.legoHero === 'tom'
-                    ? '💖 LEGO Tom heeft Doctor DOOM verslagen en Isa voor altijd bevrijd!'
-                    : '💖 De LEGO Helden hebben Doctor DOOM verslagen en Isa voor altijd bevrijd!';
+                    ? '💖 LEGO Tom heeft Doctor DOOM verslagen en Isa bevrijd!'
+                    : '💖 De LEGO Helden hebben Doctor DOOM verslagen en Isa bevrijd!';
                 }
                 return hud.playerCharacter === 'tom'
-                  ? '💖 Tom heeft de Ghast Koning verslagen en Isa voor altijd bevrijd!'
-                  : `★ ${mcHeroName} heeft de Ghast Koning verslagen en Luigi voor altijd bevrijd!`;
+                  ? '💖 Tom heeft de Ghast Koning verslagen en Isa bevrijd!'
+                  : `★ ${mcHeroName} heeft de Ghast Koning verslagen en Luigi bevrijd!`;
               })()}
             </div>
             <div className="my-3 rounded-lg border-4 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#facc15] p-3.5 shadow-[inset_0_3px_0_#fef9c3,0_6px_0_#78350f]">
               <div className="mb-1 text-xs font-black uppercase tracking-wider text-[#92400e] sm:text-sm">
-                {hud.level === 1 ? '🏆 LEVEL 1 VOLTOOID!' : '🏆 MISSIE VOLBRACHT!'}
+                {hud.level === 1
+                  ? '🏆 WERELD 1 VOLTOOID!'
+                  : hud.level === 2
+                    ? '🏆 WERELD 2 VOLTOOID!'
+                    : '🏆 ALLE 3 WERELDEN VOLTOOID!'}
               </div>
               <div className="text-base font-black leading-snug text-[#991b1b] sm:text-xl">
                 {hud.level === 1
-                  ? `Geweldig gespeeld! Op naar Level 2 om ${
+                  ? `Geweldig gespeeld! Op naar Wereld 2 om ${
                       hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
                         ? 'Luigi'
                         : 'Isa'
                     } te redden!`
-                  : 'Super gedaan! Alle avonturen en eindbazen zijn verslagen!'}
+                  : hud.level === 2
+                    ? 'Super! Durf jij nu Wereld 3 aan tegen de Witte Ork?'
+                    : 'Meesterlijk! Alle avonturen en de Witte Ork zijn verslagen!'}
               </div>
             </div>
             <p className="mb-3 text-sm font-bold text-[#374151] tabular-nums">
@@ -5032,18 +5415,20 @@ export const GameView: React.FC = () => {
             )}
 
             <div className="flex flex-wrap justify-center gap-3">
-              {hud.level === 1 && (
+              {(hud.level === 1 || hud.level === 2) && (
                 <button
                   onClick={() => actionsRef.current?.nextLevel()}
                   className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
                 >
-                  {hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
-                    ? 'RED LUIGI IN LEVEL 2 ➔'
-                    : 'RED ISA IN LEVEL 2 ➔'}
+                  {hud.level === 1
+                    ? hud.theme === 'minecraft' && hud.playerCharacter !== 'tom'
+                      ? 'RED LUIGI IN WERELD 2 ➔'
+                      : 'RED ISA IN WERELD 2 ➔'
+                    : 'WERELD 3: DE WITTE ORK ➔'}
                 </button>
               )}
               <button
-                onClick={() => actionsRef.current?.startNewGame()}
+                onClick={() => actionsRef.current?.startNewGame(1)}
                 className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#14532d] bg-gradient-to-b from-[#4ade80] to-[#16a34a] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
               >
                 SPEEL OPNIEUW
@@ -5225,20 +5610,20 @@ export const GameView: React.FC = () => {
                         }}
                         className={`flex h-14 px-4 items-center justify-center rounded-xl border-4 border-b-[6px] text-sm font-black text-white active:bg-yellow-400 active:text-gray-900 sm:h-16 ${
                           isSvenBtn
-                            ? 'border-[#fdba74] bg-[#c2410c]/90 shadow-[0_0_10px_rgba(249,115,22,0.7)]'
+                            ? 'border-[#7dd3fc] bg-[#0369a1]/90 shadow-[0_0_10px_rgba(56,189,248,0.75)]'
                             : hud.theme === 'minecraft' || hud.legoHero === 'tom'
                               ? 'border-[#86efac] bg-[#15803d]/90 shadow-[0_0_10px_rgba(74,222,128,0.6)]'
                               : 'border-[#bae6fd] bg-[#0284c7]/85'
                         }`}
                         aria-label={
                           isSvenBtn
-                            ? 'Sla met Reuzenvuisten'
+                            ? 'Schiet Elektriciteit'
                             : hud.theme === 'minecraft' || hud.legoHero === 'tom'
                               ? 'Sla met wapen'
                               : 'Sla met Hamer van Thor'
                         }
                       >
-                        {btnEmoji} SLA
+                        {btnEmoji} {isSvenBtn ? 'ZAP' : 'SLA'}
                       </button>
                     );
                   })()}

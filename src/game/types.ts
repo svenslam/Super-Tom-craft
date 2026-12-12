@@ -2,6 +2,7 @@ export const BASE_HEIGHT = 480;
 export const TILE = 32;
 export const LEVEL_COLS = 184;
 export const LEVEL_ROWS = 15;
+export const LEVEL3_ROWS = 54;
 export const LEVEL_WIDTH = LEVEL_COLS * TILE;
 export const SLIME_BOOST_MAX = 480;
 export const BUTTON_3D_COL = 80;
@@ -140,6 +141,7 @@ export interface FireballEntity {
   r: number;
   life: number;
   fromPlayer?: boolean;
+  projectileKind?: 'fire' | 'electric' | 'doom' | 'orc_axe';
 }
 
 export interface ParticleEntity {
@@ -181,6 +183,7 @@ export interface RedstoneSystem {
   lever2Label?: string;
   lever2Activated?: boolean;
   wireCols: number[];
+  wireRow?: number;
   bridgeCols: number[];
   bridgeRow: number;
   doorCol: number;
@@ -279,9 +282,11 @@ export interface FinalBattleState {
   active: boolean;
   started: boolean;
   defeated: boolean;
+  bossType?: 'ghast_king' | 'doctor_doom' | 'white_orc';
   bossX: number;
   bossY: number;
   bossBaseY: number;
+  bossVy?: number;
   bossW: number;
   bossH: number;
   hp: number;
@@ -405,6 +410,7 @@ export interface HudSnapshot {
   forkliftHasChest: boolean;
   bossBattle: {
     active: boolean;
+    bossType?: 'ghast_king' | 'doctor_doom' | 'white_orc';
     hp: number;
     maxHp: number;
     defeated: boolean;

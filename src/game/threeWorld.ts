@@ -603,6 +603,43 @@ export class ThreeWorldRenderer {
     return grp;
   }
 
+  private buildElectricWeaponMeshGroup(scale = 1): THREE.Group {
+    const grp = new THREE.Group();
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+    const coilMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.35,
+      roughness: 0.15,
+    });
+    const sparkMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.6,
+      roughness: 0.15,
+    });
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03 * scale, 0.034 * scale, 0.34 * scale, 8),
+      gripMat,
+    );
+    grip.position.set(0, 0.06 * scale, 0);
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05 * scale, 0.05 * scale, 0.06 * scale, 8),
+      collarMat,
+    );
+    collar.position.set(0, 0.25 * scale, 0);
+    const coil = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036 * scale, 0.036 * scale, 0.24 * scale, 8),
+      coilMat,
+    );
+    coil.position.set(0, 0.38 * scale, 0);
+    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.095 * scale, 0), sparkMat);
+    tip.position.set(0, 0.54 * scale, 0);
+    grp.add(grip, collar, coil, tip);
+    return grp;
+  }
+
   private buildFirstPersonViewModel(
     theme: GameTheme = 'minecraft',
     legoHero: LegoHeroId = 'iron_man',
@@ -653,7 +690,6 @@ export class ThreeWorldRenderer {
       handHex = 0xf5b98b;
     }
 
-    const isSven = !isLego && playerCharacter === 'sven';
     const sleeveMat = new THREE.MeshStandardMaterial({
       color: sleeveHex,
       roughness: isLego ? 0.28 : 0.78,
@@ -664,14 +700,13 @@ export class ThreeWorldRenderer {
       roughness: isLego ? 0.28 : 0.75,
       metalness: isLego && legoHero === 'iron_man' ? 0.5 : 0.02,
     });
-    const armScale = isSven ? 1.55 : 1;
     const sleeve = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14 * armScale, 0.14 * armScale, 0.26 * armScale),
+      new THREE.BoxGeometry(0.14, 0.14, 0.26),
       sleeveMat,
     );
     sleeve.position.set(0.05, -0.08, 0.14);
     const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11 * armScale, 0.11 * armScale, 0.24 * armScale),
+      new THREE.BoxGeometry(0.11, 0.11, 0.24),
       skinMat,
     );
     arm.position.set(0.02, -0.03, -0.02);
@@ -679,11 +714,7 @@ export class ThreeWorldRenderer {
     this.viewModelHand.rotation.set(0.35, -0.45, 0.15);
     this.viewModelGroup.add(this.viewModelHand);
 
-    if (isSven) {
-      const fist = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), skinMat);
-      fist.position.set(0.01, -0.01, -0.18);
-      this.viewModelHand.add(fist);
-    } else if (isLego && legoHero !== 'tom') {
+    if (isLego && legoHero !== 'tom') {
       const weapon = this.buildMjolnirMeshGroup(0.95);
       weapon.position.set(0, 0.04, -0.1);
       weapon.rotation.x = -0.35;
@@ -708,6 +739,11 @@ export class ThreeWorldRenderer {
       nurse.position.set(0, 0.04, -0.1);
       nurse.rotation.x = -0.35;
       this.viewModelPickaxe.add(nurse);
+    } else if (!isLego && playerCharacter === 'sven') {
+      const baton = this.buildElectricWeaponMeshGroup(0.95);
+      baton.position.set(0, 0.04, -0.1);
+      baton.rotation.x = -0.35;
+      this.viewModelPickaxe.add(baton);
     } else {
       const hoe = this.buildMagicHoeMeshGroup(0.95);
       hoe.position.set(0, 0.04, -0.1);
@@ -1078,9 +1114,6 @@ export class ThreeWorldRenderer {
       new THREE.MeshStandardMaterial({ color, roughness });
 
     const isSven = playerCharacter === 'sven';
-    if (isSven) {
-      this.tomGroup.scale.setScalar(2.0);
-    }
 
     let pantsHex = 0x504e37;
     let bootHex = 0x27272a;
@@ -1138,42 +1171,39 @@ export class ThreeWorldRenderer {
     this.tomRightLeg.add(rLeg, rBoot);
 
     this.tomTorsoMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(isSven ? 0.52 : 0.46, 0.44, 0.28),
+      new THREE.BoxGeometry(0.46, 0.44, 0.28),
       jacketMat,
     );
     this.tomTorsoMesh.position.set(0, 0.6, 0);
 
     const sleeveGeo = new THREE.BoxGeometry(0.15, 0.26, 0.17);
-    const handGeo = isSven
-      ? new THREE.BoxGeometry(0.17, 0.15, 0.17)
-      : new THREE.BoxGeometry(0.12, 0.11, 0.13);
+    const handGeo = new THREE.BoxGeometry(0.12, 0.11, 0.13);
 
     const lSleeve = new THREE.Mesh(sleeveGeo, jacketMat);
     lSleeve.position.y = -0.11;
     const lHand = new THREE.Mesh(handGeo, skinMat);
     lHand.position.y = -0.28;
-    this.tomLeftArm.position.set(isSven ? -0.34 : -0.31, 0.78, 0);
+    this.tomLeftArm.position.set(-0.31, 0.78, 0);
     this.tomLeftArm.add(lSleeve, lHand);
 
     const rSleeve = new THREE.Mesh(sleeveGeo, jacketMat);
     rSleeve.position.y = -0.11;
     const rHand = new THREE.Mesh(handGeo, skinMat);
     rHand.position.y = -0.28;
-    this.tomRightArm.position.set(isSven ? 0.34 : 0.31, 0.78, 0);
+    this.tomRightArm.position.set(0.31, 0.78, 0);
     this.tomRightArm.add(rSleeve, rHand);
 
-    if (!isSven) {
-      let weapon: THREE.Group;
-      if (playerCharacter === 'isa') weapon = this.buildFlowerWandMeshGroup(0.95);
-      else if (playerCharacter === 'jet') weapon = this.buildLawBookMeshGroup(0.95);
-      else if (playerCharacter === 'sylvia') weapon = this.buildStarStaffMeshGroup(0.95);
-      else if (playerCharacter === 'jil') weapon = this.buildNurseStaffMeshGroup(0.95);
-      else weapon = this.buildMagicHoeMeshGroup(0.95);
-      weapon.position.set(0, -0.28, 0.12);
-      weapon.rotation.x = Math.PI / 2.2;
-      this.tomPickaxeGroup.add(weapon);
-      this.tomRightArm.add(this.tomPickaxeGroup);
-    }
+    let weapon: THREE.Group;
+    if (playerCharacter === 'isa') weapon = this.buildFlowerWandMeshGroup(0.95);
+    else if (playerCharacter === 'jet') weapon = this.buildLawBookMeshGroup(0.95);
+    else if (playerCharacter === 'sylvia') weapon = this.buildStarStaffMeshGroup(0.95);
+    else if (playerCharacter === 'jil') weapon = this.buildNurseStaffMeshGroup(0.95);
+    else if (isSven) weapon = this.buildElectricWeaponMeshGroup(0.95);
+    else weapon = this.buildMagicHoeMeshGroup(0.95);
+    weapon.position.set(0, -0.28, 0.12);
+    weapon.rotation.x = Math.PI / 2.2;
+    this.tomPickaxeGroup.add(weapon);
+    this.tomRightArm.add(this.tomPickaxeGroup);
 
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.4), skinMat);
     head.position.set(0, 1.0, 0);
@@ -1286,13 +1316,22 @@ export class ThreeWorldRenderer {
       capCross.position.set(0, 1.25, 0.13);
       this.tomGroup.add(trim, crossV, crossH, hairBack, cap, capCross);
     } else if (isSven) {
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.03), mat(0xfacc15));
-      stripe.position.set(0, 0.6, 0.15);
-      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.14, 0.43), mat(0x78350f));
-      hairTop.position.set(0, 1.22, 0);
-      const beard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.06), mat(0x92400e));
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.36, 0.31), mat(0xfacc15, 0.45));
+      vest.position.set(0, 0.61, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.32), mat(0xf97316, 0.4));
+      stripe.position.set(0, 0.54, 0);
+      const helmBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.48), mat(0xeab308, 0.35));
+      helmBase.position.set(0, 1.2, 0.02);
+      const helmTop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.38), mat(0xfacc15, 0.35));
+      helmTop.position.set(0, 1.29, 0);
+      const badge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.1, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9 }),
+      );
+      badge.position.set(0, 1.24, 0.23);
+      const beard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.05), mat(0x92400e));
       beard.position.set(0, 0.87, 0.19);
-      this.tomGroup.add(stripe, hairTop, beard);
+      this.tomGroup.add(vest, stripe, helmBase, helmTop, badge, beard);
     }
 
     this.tomGroup.traverse((o) => {
@@ -2758,12 +2797,28 @@ export class ThreeWorldRenderer {
       activeFireballIds.add(fb.id);
       let mesh = this.fireballMeshes.get(fb.id);
       if (!mesh) {
+        const fbColor =
+          fb.projectileKind === 'electric'
+            ? 0x38bdf8
+            : isLego
+              ? fb.fromPlayer
+                ? 0x0284c7
+                : 0x16a34a
+              : 0xef4444;
+        const fbEmissive =
+          fb.projectileKind === 'electric'
+            ? 0xfacc15
+            : isLego
+              ? fb.fromPlayer
+                ? 0x38bdf8
+                : 0x4ade80
+              : 0xfacc15;
         mesh = new THREE.Mesh(
           new THREE.SphereGeometry(0.25, 8, 8),
           new THREE.MeshStandardMaterial({
-            color: isLego ? (fb.fromPlayer ? 0x0284c7 : 0x16a34a) : 0xef4444,
-            emissive: isLego ? (fb.fromPlayer ? 0x38bdf8 : 0x4ade80) : 0xfacc15,
-            emissiveIntensity: 1.1,
+            color: fbColor,
+            emissive: fbEmissive,
+            emissiveIntensity: 1.15,
           }),
         );
         this.fireballMeshes.set(fb.id, mesh);
@@ -2888,8 +2943,7 @@ export class ThreeWorldRenderer {
     const t = Math.max(0, Math.min(1, sync.transitionAlpha));
     const ease = 1 - Math.pow(1 - t, 3);
 
-    const isSven = sync.theme === 'minecraft' && sync.playerCharacter === 'sven';
-    const eyeHeight = isSven ? 2.25 : 1.38;
+    const eyeHeight = 1.38;
 
     if (sync.viewMode === 'first-person') {
       this.viewModelGroup.visible = true;
@@ -2901,7 +2955,6 @@ export class ThreeWorldRenderer {
       const targetCamY = playerFeetY + eyeHeight + bobY + shakeY;
       const targetCamZ = playerZ;
 
-      // Cinematic side-to-first-person sweep on activation
       const sweepZ = (1 - ease) * 7.5;
       const sweepX = (1 - ease) * -1.2;
       this.camera.position.set(
@@ -2910,18 +2963,17 @@ export class ThreeWorldRenderer {
         targetCamZ + sweepZ,
       );
       this.camera.rotation.y = THREE.MathUtils.lerp(0, p.yaw, ease);
-      this.camera.rotation.x = THREE.MathUtils.lerp(-0.14, 0, ease); // Horizon locked at 0!
+      this.camera.rotation.x = THREE.MathUtils.lerp(-0.14, 0, ease);
 
       const showWeapon =
-        !isSven &&
-        (p.pickaxeUses > 0 || sync.theme === 'minecraft' || sync.legoHero === 'tom');
+        p.pickaxeUses > 0 || sync.theme === 'minecraft' || sync.legoHero === 'tom';
       this.viewModelPickaxe.visible = showWeapon;
       const swing =
         p.swingTimer > 0 ? Math.sin(((14 - p.swingTimer) / 14) * Math.PI) : 0;
       this.viewModelHand.position.set(
         Math.cos(this.walkBobPhase * 0.5) * 0.018,
         Math.abs(Math.sin(this.walkBobPhase * 0.5)) * -0.025 + swing * 0.08,
-        -swing * (isSven ? 0.34 : 0.22),
+        -swing * 0.22,
       );
       this.viewModelHand.rotation.set(
         0.35 - swing * 1.1,
@@ -2929,15 +2981,13 @@ export class ThreeWorldRenderer {
         0.15 + swing * 0.4,
       );
     } else {
-      // LEVEL 2: THIRD-PERSON 3D VIEW (Animated 3D Character + Smooth Chase Camera)
       this.viewModelGroup.visible = false;
       this.tomGroup.visible = true;
 
       this.tomGroup.position.set(playerX, playerFeetY, playerZ);
-      this.tomGroup.rotation.y = Math.PI / 2; // Facing down the Nether bridge (+X)
+      this.tomGroup.rotation.y = Math.PI / 2;
       this.tomPickaxeGroup.visible =
-        !isSven &&
-        (p.pickaxeUses > 0 || sync.theme === 'minecraft' || sync.legoHero === 'tom');
+        p.pickaxeUses > 0 || sync.theme === 'minecraft' || sync.legoHero === 'tom';
       const torsoMat = this.tomTorsoMesh.material as THREE.MeshStandardMaterial;
       torsoMat.color.setHex(this.tomTorsoBaseColor);
       torsoMat.emissive.setHex(p.poweredUp ? 0xfacc15 : 0x000000);
@@ -2951,15 +3001,14 @@ export class ThreeWorldRenderer {
         p.swingTimer > 0 ? Math.sin(((14 - p.swingTimer) / 14) * Math.PI) * 1.1 : 0;
       this.tomRightArm.rotation.x = walkSwing * 0.85 - pickSwing;
 
-      // Chase camera positioned behind & slightly above hero
-      const camBack = isSven ? 6.2 : 4.8;
-      const camUp = isSven ? 3.85 : 2.85;
+      const camBack = 4.8;
+      const camUp = 2.85;
       _camTargetPos.set(
         playerX - camBack * ease - (1 - ease) * 1.5 + shakeX,
         playerFeetY + camUp + (1 - ease) * 1.0 + shakeY,
         playerZ * 0.55 + (1 - ease) * 7.0,
       );
-      _camLookAt.set(playerX + 4.5, playerFeetY + (isSven ? 2.1 : 1.25), playerZ * 0.3);
+      _camLookAt.set(playerX + 4.5, playerFeetY + 1.25, playerZ * 0.3);
       this.camera.position.copy(_camTargetPos);
       this.camera.lookAt(_camLookAt);
     }
