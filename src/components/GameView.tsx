@@ -7,6 +7,7 @@ import {
 } from '../game/renderer2d';
 import { SoundFX } from '../game/sound';
 import { ThreeWorldRenderer } from '../game/threeWorld';
+import { World5TowerDefense } from './World5TowerDefense';
 import {
   BASE_HEIGHT,
   BLOCKADE_COL,
@@ -148,18 +149,20 @@ const HIGHSCORE_STORAGE_KEY = 'super_mand_craft_highscores_v1';
 const LEGACY_HIGHSCORE_STORAGE_KEY = 'super_tom_craft_highscores_v1';
 const PROGRESS_STORAGE_KEY = 'super_mand_craft_unlocked_world_v1';
 
-const WORLD_CODES: Record<2 | 3 | 4, string> = {
+const WORLD_CODES: Record<2 | 3 | 4 | 5, string> = {
   2: 'GHAST-21',
   3: 'ORK-37',
   4: 'KONG-49',
+  5: 'CRAFT-55',
 };
 const MASTER_WORLD_CODE = 'MAND-99';
 
-function loadUnlockedWorld(): 1 | 2 | 3 | 4 {
+function loadUnlockedWorld(): 1 | 2 | 3 | 4 | 5 {
   try {
     const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
     const n = raw ? Number(raw) : 1;
-    if (n >= 4) return 4;
+    if (n >= 5) return 5;
+    if (n === 4) return 4;
     if (n === 3) return 3;
     if (n === 2) return 2;
     return 1;
@@ -168,9 +171,9 @@ function loadUnlockedWorld(): 1 | 2 | 3 | 4 {
   }
 }
 
-function saveUnlockedWorld(world: 1 | 2 | 3 | 4): 1 | 2 | 3 | 4 {
+function saveUnlockedWorld(world: 1 | 2 | 3 | 4 | 5): 1 | 2 | 3 | 4 | 5 {
   const current = loadUnlockedWorld();
-  const next = (world > current ? world : current) as 1 | 2 | 3 | 4;
+  const next = (world > current ? world : current) as 1 | 2 | 3 | 4 | 5;
   try {
     window.localStorage.setItem(PROGRESS_STORAGE_KEY, String(next));
   } catch {
@@ -179,13 +182,14 @@ function saveUnlockedWorld(world: 1 | 2 | 3 | 4): 1 | 2 | 3 | 4 {
   return next;
 }
 
-function resolveWorldCode(raw: string): 2 | 3 | 4 | null {
+function resolveWorldCode(raw: string): 2 | 3 | 4 | 5 | null {
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!cleaned) return null;
   if (cleaned === 'GHAST21') return 2;
   if (cleaned === 'ORK37') return 3;
   if (cleaned === 'KONG49') return 4;
-  if (cleaned === 'MAND99') return 4;
+  if (cleaned === 'CRAFT55') return 5;
+  if (cleaned === 'MAND99') return 5;
   return null;
 }
 
@@ -196,7 +200,8 @@ function getRewardCodeForClearedLevel(level: number): {
   if (level === 1) return { code: WORLD_CODES[2], targetLabel: 'Wereld 2' };
   if (level === 2) return { code: WORLD_CODES[3], targetLabel: 'Wereld 3' };
   if (level === 3) return { code: WORLD_CODES[4], targetLabel: 'Wereld 4' };
-  return { code: MASTER_WORLD_CODE, targetLabel: 'alle 4 werelden' };
+  if (level === 4) return { code: WORLD_CODES[5], targetLabel: 'Wereld 5' };
+  return { code: MASTER_WORLD_CODE, targetLabel: 'alle 5 werelden' };
 }
 
 function loadHighScores(): HighScoreEntry[] {
@@ -226,13 +231,15 @@ function loadHighScores(): HighScoreEntry[] {
           score: Math.floor(item.score),
           theme: item.theme === 'lego' ? 'lego' : 'minecraft',
           level:
-            item.level === 4
-              ? 4
-              : item.level === 3
-                ? 3
-                : item.level === 2
-                  ? 2
-                  : 1,
+            item.level === 5
+              ? 5
+              : item.level === 4
+                ? 4
+                : item.level === 3
+                  ? 3
+                  : item.level === 2
+                    ? 2
+                    : 1,
           createdAt:
             typeof item.createdAt === 'string'
               ? item.createdAt
@@ -329,10 +336,11 @@ export const GameView: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [transitionFlash, setTransitionFlash] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [unlockedWorld, setUnlockedWorld] = useState<1 | 2 | 3 | 4>(() =>
+  const [world5Active, setWorld5Active] = useState(false);
+  const [unlockedWorld, setUnlockedWorld] = useState<1 | 2 | 3 | 4 | 5>(() =>
     loadUnlockedWorld(),
   );
-  const [startWorld, setStartWorld] = useState<1 | 2 | 3 | 4>(() =>
+  const [startWorld, setStartWorld] = useState<1 | 2 | 3 | 4 | 5>(() =>
     loadUnlockedWorld(),
   );
   const [worldCodeInput, setWorldCodeInput] = useState('');
@@ -347,8 +355,8 @@ export const GameView: React.FC = () => {
   const [playerNameInput, setPlayerNameInput] = useState('Tom');
   const [scoreSaved, setScoreSaved] = useState(false);
 
-  const onUnlockWorldRef = useRef<(world: 1 | 2 | 3 | 4) => void>(() => {});
-  onUnlockWorldRef.current = (world: 1 | 2 | 3 | 4) => {
+  const onUnlockWorldRef = useRef<(world: 1 | 2 | 3 | 4 | 5) => void>(() => {});
+  onUnlockWorldRef.current = (world: 1 | 2 | 3 | 4 | 5) => {
     const updated = saveUnlockedWorld(world);
     setUnlockedWorld(updated);
     setStartWorld((prev) => (updated > prev ? updated : prev));
@@ -421,7 +429,7 @@ export const GameView: React.FC = () => {
   }, [hud.is3DMode]);
 
   const actionsRef = useRef<{
-    startNewGame: (worldNum?: 1 | 2 | 3 | 4) => void;
+    startNewGame: (worldNum?: 1 | 2 | 3 | 4 | 5) => void;
     goToMenu: () => void;
     setTheme: (theme: GameTheme) => void;
     setLegoHero: (hero: LegoHeroId) => void;
@@ -1057,19 +1065,27 @@ export const GameView: React.FC = () => {
 
     const triggerVictory = () => {
       const nextUnlock = (
-        currentLevel < 4 ? currentLevel + 1 : 4
-      ) as 1 | 2 | 3 | 4;
+        currentLevel < 5 ? currentLevel + 1 : 5
+      ) as 1 | 2 | 3 | 4 | 5;
       saveUnlockedWorld(nextUnlock);
       onUnlockWorldRef.current(nextUnlock);
       state = GAME_STATE.VICTORY;
       syncHud();
     };
 
-    const startNewGame = (worldNum: 1 | 2 | 3 | 4 = 1) => {
+    const startNewGame = (worldNum: 1 | 2 | 3 | 4 | 5 = 1) => {
       const maxUnlocked = loadUnlockedWorld();
       const allowedWorld = (
         worldNum > maxUnlocked ? maxUnlocked : worldNum
-      ) as 1 | 2 | 3 | 4;
+      ) as 1 | 2 | 3 | 4 | 5;
+      if (allowedWorld === 5) {
+        sfx.stopBgm();
+        state = GAME_STATE.START;
+        syncHud();
+        setWorld5Active(true);
+        return;
+      }
+      setWorld5Active(false);
       startLevel(allowedWorld, false);
     };
 
@@ -5246,7 +5262,16 @@ export const GameView: React.FC = () => {
         startLevel(currentLevel, false);
       },
       nextLevel: () => {
-        startLevel(currentLevel < 4 ? ((currentLevel + 1) as 1 | 2 | 3 | 4) : 4, true);
+        if (currentLevel >= 4) {
+          saveUnlockedWorld(5);
+          onUnlockWorldRef.current(5);
+          sfx.stopBgm();
+          state = GAME_STATE.START;
+          syncHud();
+          setWorld5Active(true);
+          return;
+        }
+        startLevel((currentLevel + 1) as 1 | 2 | 3 | 4, true);
       },
       toggleMute: () => {
         const m = sfx.toggleMute();
@@ -5427,6 +5452,39 @@ export const GameView: React.FC = () => {
       id="game-wrapper"
       className="relative w-screen h-screen overflow-hidden bg-[#1e293b] select-none font-mono"
     >
+      {world5Active && (
+        <World5TowerDefense
+          playerName={
+            CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)?.name ??
+            'Tom'
+          }
+          onBackToMenu={() => {
+            setWorld5Active(false);
+            actionsRef.current?.goToMenu();
+          }}
+          onVictory={(tdScore) => {
+            const updated = saveUnlockedWorld(5);
+            setUnlockedWorld(updated);
+            if (tdScore > 0 && qualifiesForTop3(tdScore, highScores)) {
+              const entry: HighScoreEntry = {
+                id: `${Date.now()}-w5`,
+                name:
+                  CHARACTER_OPTIONS.find((c) => c.id === hud.playerCharacter)
+                    ?.name ?? 'Tom',
+                score: Math.floor(tdScore),
+                theme: 'minecraft',
+                level: 5,
+                createdAt: new Date().toISOString(),
+              };
+              const nextScores = [...highScores, entry]
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 3);
+              setHighScores(nextScores);
+              saveHighScores(nextScores);
+            }
+          }}
+        />
+      )}
       {/* 2D Canvas */}
       <canvas
         ref={canvas2DRef}
@@ -5773,7 +5831,7 @@ export const GameView: React.FC = () => {
                 hud.theme === 'lego' ? 'text-[#1d4ed8]' : 'text-[#15803d]'
               }`}
             >
-              4 Werelden vol Avontuur · Minecraft, LEGO &amp; Donkey Toren
+              5 Werelden vol Avontuur · Minecraft, LEGO, Donkey Toren &amp; TD
             </div>
 
             {/* Theme Selection: Minecraft vs LEGO */}
@@ -5907,7 +5965,7 @@ export const GameView: React.FC = () => {
               </div>
             )}
 
-            {/* World Selector: Wereld 1, 2, 3 of 4 (vrij te spelen) */}
+            {/* World Selector: Wereld 1 t/m 5 (vrij te spelen) */}
             <div className="mb-3 text-left">
               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-black uppercase tracking-wider text-[#374151]">
                 <span>Kies startwereld:</span>
@@ -5915,17 +5973,18 @@ export const GameView: React.FC = () => {
                   <span className="text-[11px] font-bold normal-case text-[#15803d]">
                     Code Wereld {unlockedWorld}:{' '}
                     <strong className="font-mono">
-                      {WORLD_CODES[unlockedWorld as 2 | 3 | 4]}
+                      {WORLD_CODES[unlockedWorld as 2 | 3 | 4 | 5]}
                     </strong>
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                 {[
                   { id: 1 as const, label: 'Wereld 1', sub: 'Grasland' },
                   { id: 2 as const, label: 'Wereld 2', sub: 'Nether & Heftruck' },
                   { id: 3 as const, label: 'Wereld 3', sub: 'Mistbergen · Ork' },
-                  { id: 4 as const, label: 'Wereld 4', sub: 'Donkey Toren · Kong' },
+                  { id: 4 as const, label: 'Wereld 4', sub: 'Donkey Toren' },
+                  { id: 5 as const, label: 'Wereld 5', sub: 'Blokkenburcht TD' },
                 ].map((w) => {
                   const unlocked = w.id <= unlockedWorld;
                   const active = startWorld === w.id && unlocked;
@@ -6031,8 +6090,9 @@ export const GameView: React.FC = () => {
                       <strong>de Hamer van Thor (Mjölnir) 🔨</strong>
                     )}
                     , versla <strong>Doctor DOOM</strong>, beklim de{' '}
-                    <strong>Witte Ork 🐺</strong> en trotseer de 3-schermen hoge{' '}
-                    <strong>Donkey Toren (Wereld 4) 🦍</strong>!
+                    <strong>Witte Ork 🐺</strong>, trotseer de{' '}
+                    <strong>Donkey Toren 🦍</strong> en verdedig je baken in{' '}
+                    <strong>Wereld 5: Blokkenburcht TD 🏰</strong>!
                   </>
                 ) : (
                   <>
@@ -6085,8 +6145,9 @@ export const GameView: React.FC = () => {
                       </>
                     )}
                     , versla de <strong>Ghast Koning</strong>, klim naar de{' '}
-                    <strong>Witte Ork 🐺</strong> en bereik de top van{' '}
-                    <strong>Wereld 4: Donkey Toren 🦍</strong>!
+                    <strong>Witte Ork 🐺</strong>, bereik de top van{' '}
+                    <strong>Donkey Toren 🦍</strong> en bouw je fort in{' '}
+                    <strong>Wereld 5: Blokkenburcht TD 🏰</strong>!
                   </>
                 )}
               </p>
@@ -6321,8 +6382,10 @@ export const GameView: React.FC = () => {
                   : hud.level === 2
                     ? '🏆 WERELD 2 VOLTOOID!'
                     : hud.level === 3
-                      ? '🏆 WERELD 3 VOLTOOID!'
-                      : '🏆 ALLE 4 WERELDEN VOLTOOID!'}
+                    ? '🏆 WERELD 3 VOLTOOID!'
+                    : hud.level === 4
+                      ? '🏆 WERELD 4 VOLTOOID!'
+                      : '🏆 ALLE 5 WERELDEN VOLTOOID!'}
               </div>
               <div className="text-base font-black leading-snug text-[#991b1b] sm:text-xl">
                 {hud.level === 1
@@ -6335,7 +6398,9 @@ export const GameView: React.FC = () => {
                     ? 'Super! Durf jij nu Wereld 3 aan tegen de Witte Ork?'
                     : hud.level === 3
                       ? 'Fantastisch! Beklim nu de 3-schermen hoge Donkey Toren in Wereld 4!'
-                      : 'Meesterlijk! Alle 4 werelden inclusief Koning Kong zijn verslagen!'}
+                      : hud.level === 4
+                        ? 'Geweldig! Speel nu Wereld 5: Blokkenburcht Tower Defense & Survival!'
+                        : 'Meesterlijk! Alle 5 werelden zijn voltooid!'}
               </div>
             </div>
 
@@ -6359,9 +6424,9 @@ export const GameView: React.FC = () => {
                     </button>
                   </div>
                   <div className="mt-1 text-[11px] font-bold text-[#1e3a8a]">
-                    {hud.level < 4
+                    {hud.level < 5
                       ? `Wereld ${hud.level + 1} is nu vrijgespeeld! Bewaar deze code om later direct bij ${reward.targetLabel} verder te gaan.`
-                      : 'Bewaar deze meester-code om later altijd alle 4 werelden vrij te spelen!'}
+                      : 'Bewaar deze meester-code om later altijd alle 5 werelden vrij te spelen!'}
                   </div>
                 </div>
               );
@@ -6432,7 +6497,7 @@ export const GameView: React.FC = () => {
             )}
 
             <div className="flex flex-wrap justify-center gap-3">
-              {(hud.level === 1 || hud.level === 2 || hud.level === 3) && (
+              {(hud.level === 1 || hud.level === 2 || hud.level === 3 || hud.level === 4) && (
                 <button
                   onClick={() => actionsRef.current?.nextLevel()}
                   className="cursor-pointer rounded-lg border-4 border-b-[7px] border-[#0c4a6e] bg-gradient-to-b from-[#38bdf8] to-[#0284c7] px-6 py-3.5 text-lg font-black text-white whitespace-nowrap shrink-0 hover:brightness-105 active:translate-y-0.5 sm:text-xl"
@@ -6443,7 +6508,9 @@ export const GameView: React.FC = () => {
                       : 'RED ISA IN WERELD 2 ➔'
                     : hud.level === 2
                       ? 'WERELD 3: DE WITTE ORK ➔'
-                      : 'WERELD 4: DONKEY TOREN ➔'}
+                      : hud.level === 3
+                        ? 'WERELD 4: DONKEY TOREN ➔'
+                        : 'WERELD 5: BLOKKENBURCHT TD ➔'}
                 </button>
               )}
               <button
